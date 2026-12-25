@@ -1,0 +1,11 @@
+[package]
+name = "calc-engine"
+description = "Calculator engine: expressions, units, currencies, notepad sheets and graph sampling. No UI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fend-core = { version = "1", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
