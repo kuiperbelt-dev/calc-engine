@@ -492,6 +492,22 @@ fn a_term_scaled_by_a_percentage_adds_as_a_number() {
 }
 
 #[test]
+fn the_unit_after_a_divisor_belongs_to_it() {
+    assert_eq!(text("60 km / 2 hours"), "30 km / hour");
+    assert_eq!(text("60 km / (2 hours)"), text("60 km / 2 hours"));
+    assert_eq!(text("$300 / 4 weeks"), "75 USD / week");
+    assert_eq!(text("10 m / 2 s^2"), "5 m / s^2");
+    assert_eq!(text("6 kg / 2 kg"), "3");
+    assert_eq!(text("(6 km + 4 km) / 2 hours"), "5 km / hour");
+    assert_eq!(text("100 km / 2 hours * 3 hours"), "150 km");
+    assert_eq!(text("90 km / 1 hour 30 min"), "60 km / hour");
+    assert_eq!(text("10 m / 2 s to km/h"), "18 km / h");
+    // A plain number divided is a fraction of the unit.
+    assert_eq!(text("1/2 m"), "0.5 m");
+    assert_eq!(text("3 km + 1/2 km"), "3.5 km");
+}
+
+#[test]
 fn the_letter_x_multiplies() {
     assert_eq!(text("5% x 1000"), text("5% * 1000"));
     assert_eq!(text("2.5 x 4 + 1"), "11");

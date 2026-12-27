@@ -513,6 +513,114 @@ fn temperature_names(toks: Vec<Tok>) -> Vec<Tok> {
         .collect()
 }
 
+/// Words that may follow a number without being its unit.
+const NOT_UNITS: [&str; 25] = [
+    "to",
+    "as",
+    "in",
+    "of",
+    "off",
+    "mod",
+    "and",
+    "or",
+    "xor",
+    "not",
+    "nCr",
+    "nPr",
+    "choose",
+    "permute",
+    "combination",
+    "permutation",
+    "pi",
+    "tau",
+    "e",
+    "i",
+    "phi",
+    "at",
+    "per",
+    "on",
+    "x",
+];
+
+/// `60 km / 2 hours` is 30 km/h: the unit after the divisor belongs to it. fend multiplies it back in ("30 km
+/// hours"). Only a quantity is divided this way: `1/2 cup` is half a cup.
+fn divided_by_a_quantity(toks: Vec<Tok>, is_name: &dyn Fn(&str) -> bool) -> Vec<Tok> {
+    let is_unit = |t: &Tok| {
+        matches!(t, Tok::Word(w) if !NOT_UNITS.contains(&w.as_str())
+            && !FUNCTIONS.contains(&w.as_str())
+            && !is_name(w))
+    };
+    let mut out: Vec<Tok> = Vec::with_capacity(toks.len());
+    // For each open parenthesis: whether the term being read has a unit so far.
+    let mut has_unit = vec![false];
+    let mut i = 0;
+    while i < toks.len() {
+        match &toks[i] {
+            Tok::Sym('(') => has_unit.push(false),
+            Tok::Sym(')') if has_unit.len() > 1 => {
+                let inner = has_unit.pop() == Some(true);
+                if let (true, Some(outer)) = (inner, has_unit.last_mut()) {
+                    *outer = true;
+                }
+            }
+            Tok::Sym('+' | '-' | ',') => *has_unit.last_mut().unwrap() = false,
+            t if t.is_word("to") => *has_unit.last_mut().unwrap() = false,
+            Tok::Sym('/') if has_unit.last() == Some(&true) => {
+                if let Some(n) = next_nonspace(&toks, i + 1)
+                    && let Some(end) = quantity_end(&toks, n, &is_unit)
+                {
+                    out.extend([Tok::Sym('/'), Tok::Space(" ".into()), Tok::Sym('(')]);
+                    out.extend(toks[n..end].iter().cloned());
+                    out.push(Tok::Sym(')'));
+                    i = end;
+                    continue;
+                }
+            }
+            t if is_unit(t) => *has_unit.last_mut().unwrap() = true,
+            _ => {}
+        }
+        out.push(toks[i].clone());
+        i += 1;
+    }
+    out
+}
+
+/// Where the quantity that starts with the number at `n` ends: `2 hours`, `1 hour 30 min`, `2 s^2`.
+fn quantity_end(toks: &[Tok], n: usize, is_unit: &dyn Fn(&Tok) -> bool) -> Option<usize> {
+    let mut end = None;
+    let mut at = n;
+    while let Some(Tok::Num(_)) = toks.get(at)
+        && let Some(mut u) = next_nonspace(toks, at + 1)
+        && is_unit(&toks[u])
+    {
+        while let Some(next) = next_nonspace(toks, u + 1)
+            && is_unit(&toks[next])
+        {
+            u = next;
+        }
+        let mut stop = u + 1;
+        if let Some(p) = next_nonspace(toks, stop)
+            && toks[p] == Tok::Sym('^')
+            && let Some(mut e) = next_nonspace(toks, p + 1)
+        {
+            if toks[e] == Tok::Sym('-')
+                && let Some(after) = next_nonspace(toks, e + 1)
+            {
+                e = after;
+            }
+            if matches!(toks[e], Tok::Num(_)) {
+                stop = e + 1;
+            }
+        }
+        end = Some(stop);
+        match next_nonspace(toks, stop) {
+            Some(next) => at = next,
+            None => break,
+        }
+    }
+    end
+}
+
 /// `X + 15%` means X * 1.15, as on a receipt; fend reads it as X + 0.15. The rule applies inside each
 /// parenthesis group: `(100 + 10%) * 2` is 220. A left side that is itself a percentage (`50% + 50%`)
 /// is added as it is.
@@ -1000,6 +1108,7 @@ pub(crate) fn normalize(
     let toks = date_math(toks);
     let toks = inch(toks);
     let toks = temperature_names(toks);
+    let toks = divided_by_a_quantity(toks, is_name);
     let toks = percent_of_left(toks);
     let toks = as_percent_of(toks);
     let unit = match angle {

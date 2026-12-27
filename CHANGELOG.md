@@ -4,6 +4,7 @@
 
 - Fixed wrong answers when a term multiplied or divided by a percentage is added to something: `10 + 200/50%`
   is 410, not 10.04.
+- Dividing by an amount with a unit: `60 km / 2 hours` is 30 km/hour, not 30 km hours.
 - The letter x between two quantities multiplies: `5% x 1000`, `3x4`, `5 ft x 3 ft`.
 
 ## 0.1.0 (2026-12-25)
