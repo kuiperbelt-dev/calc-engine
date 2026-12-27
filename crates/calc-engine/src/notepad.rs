@@ -272,7 +272,16 @@ impl Notepad {
             result.kind = LineKind::Error;
             result.error = Some(EvalError::new(
                 ErrorKind::Syntax,
-                "a name directly before a value would multiply; write `*`, or `of` for \"half of\"",
+                "A sign is missing after the name: write × or of",
+                Some(span),
+            ));
+            return result;
+        }
+        if let Some(span) = unit_typo(&p.text, start, &self.ctx) {
+            result.kind = LineKind::Error;
+            result.error = Some(EvalError::new(
+                ErrorKind::UnknownName,
+                format!("Unknown unit: {}", &p.text[span.clone()]),
                 Some(span),
             ));
             return result;
@@ -404,6 +413,43 @@ fn product_word(text: &str, start: usize, ctx: &Context) -> Option<Range<usize>>
         off += t.text().len();
     }
     None
+}
+
+/// The span of a last word that stands where a unit to convert to belongs and names none: `5 mi to kmm`. Dropping
+/// it, as other words around math are dropped, would give the amount unconverted as the answer.
+fn unit_typo(text: &str, start: usize, ctx: &Context) -> Option<Range<usize>> {
+    let end = text.trim_end().len();
+    let toks: Vec<Tok> = tokenize(&text[start..end])
+        .into_iter()
+        .filter(|t| !matches!(t, Tok::Space(_)))
+        .collect();
+    let [.., amount, joiner, Tok::Word(word)] = toks.as_slice() else {
+        return None;
+    };
+    let by_in = joiner.is_word("in");
+    if !(by_in || joiner.is_word("to")) || ctx.vars.contains_key(word) {
+        return None;
+    }
+    let quantity = match amount {
+        Tok::Num(_) => toks[..toks.len() - 2]
+            .iter()
+            .any(|t| matches!(t, Tok::Sym('$' | '€' | '£' | '¥'))),
+        Tok::Word(unit) => {
+            evaluate_plain(&format!("1 {unit}"), ctx).is_ok_and(|a| a.kind == Kind::Quantity)
+        }
+        _ => false,
+    };
+    if !quantity {
+        return None;
+    }
+    let unknown = crate::evaluate(&format!("1 m to {word}"), ctx)
+        .is_err_and(|e| e.kind == ErrorKind::UnknownName);
+    // "12 days in Paris" names a place; a capitalized word after "in" counts only when it starts as a currency does.
+    let a_name = by_in && word.starts_with(char::is_uppercase);
+    let code = word.get(..3).is_some_and(|c| {
+        crate::convert::find_unit(c).is_some_and(|(category, _)| category.id == "currency")
+    });
+    (unknown && (!a_name || code)).then(|| end - word.len()..end)
 }
 
 /// The first `line N` in the text that names no earlier line with a result: (N, span of `line N`).

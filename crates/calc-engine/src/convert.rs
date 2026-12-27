@@ -57,7 +57,12 @@ static CATEGORIES: &[Category] = &[
         "Length",
         [
             unit("mm", "Millimeter", "mm", &["millimeters", "millimetres"]),
-            unit("cm", "Centimeter", "cm", &["centimeters", "centimetres"]),
+            unit(
+                "cm",
+                "Centimeter",
+                "cm",
+                &["cms", "centimeters", "centimetres"]
+            ),
             unit("m", "Meter", "m", &["meters", "metres", "metre"]),
             unit("km", "Kilometer", "km", &["kilometers", "kilometres"]),
             unit("in", "Inch", "inches", &["inches", "\""]),
@@ -176,7 +181,7 @@ static CATEGORIES: &[Category] = &[
         [
             unit("mg", "Milligram", "mg", &["milligrams"]),
             unit("g", "Gram", "g", &["grams"]),
-            unit("kg", "Kilogram", "kg", &["kilograms"]),
+            unit("kg", "Kilogram", "kg", &["kgs", "kilograms"]),
             unit("t", "Tonne", "tonne", &["tonne", "tonnes"]),
             unit("oz", "Ounce", "oz", &["ounces"]),
             unit("lb", "Pound", "lb", &["lbs", "pounds"]),

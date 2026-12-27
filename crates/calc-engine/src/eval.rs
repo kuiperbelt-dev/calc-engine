@@ -97,6 +97,9 @@ fn evaluate_read(
     if let Some(minutes) = time_range(&cleaned) {
         return Ok(duration_answer(minutes, ctx));
     }
+    if let Some(time) = clock_sum(&cleaned) {
+        return time.map(|t| from_fend(&t, &ctx.options, None));
+    }
     let is_name = |w: &str| ctx.vars.contains_key(w);
     check_dates_have_years(&cleaned, &is_name).map_err(|mut e| {
         e.span = e
@@ -267,7 +270,7 @@ fn run_with(
     if ctx.rates.is_none() && seen.lock().unwrap().len() > 1 {
         return Err(EvalError::new(
             ErrorKind::NoRates,
-            "no exchange rates to convert between currencies",
+            "No exchange rates yet",
             None,
         ));
     }
@@ -276,19 +279,26 @@ fn run_with(
 
 fn classify(msg: &str, original: &str, timed_out: bool) -> EvalError {
     if timed_out {
-        return EvalError::new(ErrorKind::Timeout, "took too long", None);
+        return EvalError::new(ErrorKind::Timeout, "Took too long", None);
     }
     let lower = msg.to_ascii_lowercase();
     if let Some(name) = lower
         .strip_prefix("unknown identifier '")
         .and_then(|r| r.strip_suffix('\''))
     {
-        return EvalError::new(ErrorKind::UnknownName, msg, find_word(original, name));
+        let span = find_word(original, name);
+        let said = span.clone().map_or(name, |s| &original[s]);
+        let converted_to = span
+            .as_ref()
+            .is_some_and(|s| follows_conversion_word(&original[..s.start]));
+        let what = if converted_to { "unit" } else { "word" };
+        let message = format!("Unknown {what}: {said}");
+        return EvalError::new(ErrorKind::UnknownName, message, span);
     }
     if lower.contains("exchange rate") || lower.contains("no rate") {
         return EvalError::new(
             ErrorKind::NoRates,
-            "no exchange rates for that currency",
+            "No exchange rate for that currency",
             None,
         );
     }
@@ -300,9 +310,64 @@ fn classify(msg: &str, original: &str, timed_out: bool) -> EvalError {
         "unclosed",
     ];
     if syntax.iter().any(|p| lower.starts_with(p)) {
-        return EvalError::new(ErrorKind::Syntax, msg, None);
+        return EvalError::new(ErrorKind::Syntax, "This could not be read", None);
     }
-    EvalError::new(ErrorKind::Math, msg, None)
+    EvalError::new(ErrorKind::Math, plain_message(msg, original), None)
+}
+
+/// Whether text ends in `to`, `in` or `as`, so what comes next names a unit.
+fn follows_conversion_word(before: &str) -> bool {
+    tokenize(before.trim_end())
+        .last()
+        .is_some_and(|t| t.is_word("to") || t.is_word("in") || t.is_word("as"))
+}
+
+/// fend's message about math that cannot be done, in words for a person.
+fn plain_message(msg: &str, original: &str) -> String {
+    if msg.contains("division by zero") {
+        return "Can't divide by zero".into();
+    }
+    if msg.ends_with("is not a function") {
+        return "A sign is missing, such as + or ×".into();
+    }
+    // "cannot convert from m to kg: units ... are incompatible": fend converts the right side to the left.
+    if let Some((from, to)) = msg
+        .strip_prefix("cannot convert from ")
+        .and_then(|r| r.split_once(':'))
+        .and_then(|(units, _)| units.split_once(" to "))
+    {
+        let named = |u: &str| match u {
+            "" | "unitless" => "a plain number".to_string(),
+            u => u.to_string(),
+        };
+        let (from, to) = (named(from), named(to));
+        let toks = tokenize(original);
+        let message = if toks
+            .iter()
+            .any(|t| t.is_word("to") || t.is_word("in") || t.is_word("as"))
+        {
+            format!("{from} can't be converted to {to}")
+        } else if toks.contains(&Tok::Sym('+')) {
+            format!("{to} and {from} can't be added")
+        } else if toks.iter().any(|t| matches!(t, Tok::Sym('-' | '−'))) {
+            format!("{from} can't be subtracted from {to}")
+        } else {
+            format!("{to} and {from} don't go together")
+        };
+        return capitalized(&message);
+    }
+    capitalized(msg)
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        // A unit keeps its own case.
+        Some(c) if text.split(' ').next().is_some_and(|w| w.len() > 3) => {
+            c.to_uppercase().chain(chars).collect()
+        }
+        _ => text.to_string(),
+    }
 }
 
 /// Byte range of the first whole-word, case-insensitive occurrence of `word`.
@@ -347,6 +412,85 @@ fn time_range(text: &str) -> Option<i64> {
         (false, true) => a - b,
         (false, false) => b + 24 * 60 - a,
     })
+}
+
+/// A time of day with lengths of time added or taken away: "9:30 + 45 min" is "10:15", "9am + 90 min" is
+/// "10:30 am". None when the text is anything else.
+fn clock_sum(text: &str) -> Option<Result<String, EvalError>> {
+    let toks: Vec<Tok> = tokenize(text.trim())
+        .into_iter()
+        .filter(|t| !matches!(t, Tok::Space(_)))
+        .collect();
+    let number = |i: usize| match toks.get(i) {
+        Some(Tok::Num(n)) => Some(n.as_str()),
+        _ => None,
+    };
+    let hour: i64 = number(0)?.parse().ok()?;
+    let mut i = 1;
+    let mut minute = 0;
+    let colon = toks.get(i) == Some(&Tok::Sym(':'));
+    if colon {
+        let m = number(i + 1)?;
+        minute = m.parse().ok().filter(|v| m.len() == 2 && *v < 60)?;
+        i += 2;
+    }
+    let half = match toks.get(i) {
+        Some(Tok::Word(w)) if w.eq_ignore_ascii_case("am") => Some(0),
+        Some(Tok::Word(w)) if w.eq_ignore_ascii_case("pm") => Some(12),
+        _ => None,
+    };
+    i += usize::from(half.is_some());
+    let start = match half {
+        Some(add) if (1..=12).contains(&hour) => (hour % 12 + add) * 60 + minute,
+        None if colon && (0..24).contains(&hour) => hour * 60 + minute,
+        _ => return None,
+    };
+    let mut total = start as f64;
+    let mut terms = 0;
+    while i < toks.len() {
+        let sign = match toks[i] {
+            Tok::Sym('+') => 1.0,
+            Tok::Sym('-') => -1.0,
+            _ => return None,
+        };
+        i += 1;
+        let mut length = 0.0;
+        let mut parts = 0;
+        while let (Some(n), Some(Tok::Word(unit))) = (number(i), toks.get(i + 1)) {
+            let per = match unit.to_ascii_lowercase().as_str() {
+                "h" | "hr" | "hrs" | "hour" | "hours" => 60.0,
+                "min" | "mins" | "minute" | "minutes" => 1.0,
+                _ => return None,
+            };
+            length += n.parse::<f64>().ok()? * per;
+            parts += 1;
+            i += 2;
+        }
+        if parts == 0 {
+            return None;
+        }
+        total += sign * length;
+        terms += 1;
+    }
+    if terms == 0 || total.fract() != 0.0 {
+        return None;
+    }
+    if !(0.0..1440.0).contains(&total) {
+        return Some(Err(EvalError::new(
+            ErrorKind::Math,
+            "That goes past midnight",
+            None,
+        )));
+    }
+    let (h, m) = (total as i64 / 60, total as i64 % 60);
+    Some(Ok(match half {
+        None => format!("{h}:{m:02}"),
+        Some(_) => {
+            let twelve = if h % 12 == 0 { 12 } else { h % 12 };
+            let half = if h < 12 { "am" } else { "pm" };
+            format!("{twelve}:{m:02} {half}")
+        }
+    }))
 }
 
 /// "7.75 hours", written "7 h 45 min".

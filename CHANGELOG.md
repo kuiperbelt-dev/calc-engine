@@ -1,5 +1,12 @@
 # calc-engine changelog
 
+## 0.1.2 (not released yet)
+
+- A time of day plus or minus a length of time is a time: `9:30 + 45 min` is 10:15, `9am + 90 min` is 10:30 am.
+- Spaces group thousands: `5 % × 1 000`. `kgs` and `cms` are read.
+- A mistyped unit after `to` or `in` is an error in a notepad line, not the amount unconverted.
+- Error messages are in plain words: `Unknown word: Rent`, `kg and m can't be added`.
+
 ## 0.1.1 (not released yet)
 
 - Fixed wrong answers when a term multiplied or divided by a percentage is added to something: `10 + 200/50%`

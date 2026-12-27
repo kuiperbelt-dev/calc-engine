@@ -441,3 +441,37 @@ fn a_reference_to_a_line_that_is_not_there_names_the_line() {
     assert_eq!(e.span, Some(0..6));
     assert_eq!(texts(&p)[4], "2");
 }
+
+#[test]
+fn a_mistyped_unit_to_convert_to_is_an_error_and_not_the_amount_unchanged() {
+    for (line, word) in [
+        ("5 mi to kmm", "kmm"),
+        ("trip 5 mi in kmm", "kmm"),
+        ("€50 in GBPxx", "GBPxx"),
+        ("$50 to eurr", "eurr"),
+    ] {
+        let mut pad = calc_engine::Notepad::new(common::ctx());
+        pad.set_text(line);
+        let l = pad.lines().next().unwrap();
+        assert!(l.answer.is_none(), "{line}");
+        assert_eq!(
+            l.error.as_ref().unwrap().message,
+            format!("Unknown unit: {word}")
+        );
+    }
+    // Words that are not meant as a unit stay words.
+    for (line, answer) in [
+        ("12 days in Paris", "12 days"),
+        ("5 to kmm", "5"),
+        ("6 feet in cms", "182.88 cm"),
+    ] {
+        let mut pad = calc_engine::Notepad::new(common::ctx());
+        pad.set_text(line);
+        let l = pad.lines().next().unwrap();
+        assert_eq!(
+            l.answer.as_ref().map(|a| a.text.as_str()),
+            Some(answer),
+            "{line}"
+        );
+    }
+}
