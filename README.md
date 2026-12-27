@@ -40,7 +40,7 @@ It is not on crates.io. Depend on a tagged version:
 
 ```toml
 [dependencies]
-calc-engine = { git = "https://github.com/prestonbrown/calc-engine", tag = "v0.1.0" }
+calc-engine = { git = "https://github.com/prestonbrown/calc-engine", tag = "v0.1.1" }
 ```
 
 To build a program against a local checkout instead, patch the dependency in a `.cargo/config.toml`, either the

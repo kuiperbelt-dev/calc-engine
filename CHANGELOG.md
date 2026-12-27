@@ -1,6 +1,6 @@
 # calc-engine changelog
 
-## 0.1.1 (not released yet)
+## 0.1.1 (2026-12-27)
 
 - Fixed wrong answers when a term multiplied or divided by a percentage is added to something: `10 + 200/50%`
   is 410, not 10.04.
