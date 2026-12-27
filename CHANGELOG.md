@@ -1,5 +1,13 @@
 # calc-engine changelog
 
+## 0.1.3 (2026-12-27)
+
+- `days until Dec 25 2027` counts the days. Weeks, months and years work too, as does `since`.
+- `days between Jan 1 2027 and Dec 25 2027` counts the days, in either order.
+- A date written with its weekday is read: `Friday, December 25, 2026`.
+- A number too long to write out is rounded before its exponent: `170!` is `7.257415615e306`.
+- `Locale::write` puts a locale's separators into a plain number.
+
 ## 0.1.2 (2026-12-27)
 
 - A line that is only a percentage counts in the total as that share of the amounts above it: `dinner 80`,

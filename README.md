@@ -18,7 +18,7 @@ It's not on crates.io. Depend on a tagged version:
 
 ```toml
 [dependencies]
-calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.2" }
+calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.3" }
 ```
 
 ```rust

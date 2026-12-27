@@ -416,6 +416,118 @@ fn dates(toks: Vec<Tok>, today: Date, is_name: &dyn Fn(&str) -> bool) -> Vec<Tok
     out
 }
 
+/// "Friday, December 25, 2026" is the date: the weekday before a date is dropped. A wrong one is dropped too,
+/// and a date answer shows the right one.
+fn weekdays(toks: Vec<Tok>, is_name: &dyn Fn(&str) -> bool) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(toks.len());
+    let mut i = 0;
+    while i < toks.len() {
+        if let Tok::Word(w) = &toks[i]
+            && is_weekday(w)
+            && !is_name(w)
+            && let Some(mut j) = next_nonspace(&toks, i + 1)
+        {
+            if toks[j] == Tok::Sym(',') {
+                j = next_nonspace(&toks, j + 1).unwrap_or(j);
+            }
+            if matches!(toks[j], Tok::DateLit(_)) {
+                i = j;
+                continue;
+            }
+        }
+        out.push(toks[i].clone());
+        i += 1;
+    }
+    out
+}
+
+/// An English weekday, in full or by its first three letters, any case.
+fn is_weekday(word: &str) -> bool {
+    const DAYS: [&str; 7] = [
+        "monday",
+        "tuesday",
+        "wednesday",
+        "thursday",
+        "friday",
+        "saturday",
+        "sunday",
+    ];
+    let lower = word.to_ascii_lowercase();
+    DAYS.iter()
+        .any(|d| *d == lower || (lower.len() == 3 && d.starts_with(&lower)))
+}
+
+/// Whole calendar months from `a` to `b`, negative when `b` is earlier.
+fn months_between(a: Date, b: Date) -> i64 {
+    if b.to_days() < a.to_days() {
+        return -months_between(b, a);
+    }
+    let mut n = i64::from(b.year - a.year) * 12 + i64::from(b.month) - i64::from(a.month);
+    if a.add_months(n).to_days() > b.to_days() {
+        n -= 1;
+    }
+    n
+}
+
+/// "days until Dec 25 2027", "months since Jan 1 2026" and "weeks between A and B" become the count: to or from
+/// today, or from the earlier date to the later. Months and years are whole calendar ones.
+fn counted_between_dates(toks: Vec<Tok>, today: Date) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(toks.len());
+    let mut i = 0;
+    while i < toks.len() {
+        if let Some((count, next)) = count_at(&toks, i, today) {
+            out.extend(tokenize(&count));
+            i = next;
+            continue;
+        }
+        out.push(toks[i].clone());
+        i += 1;
+    }
+    out
+}
+
+/// The count that starts at token `i`, and where the text after it begins.
+fn count_at(toks: &[Tok], i: usize, today: Date) -> Option<(String, usize)> {
+    let word = |j: usize| match &toks[j] {
+        Tok::Word(w) => w.to_ascii_lowercase(),
+        _ => String::new(),
+    };
+    let date = |j: usize| match &toks[j] {
+        Tok::DateLit(d) => Date::parse_iso(d),
+        _ => None,
+    };
+    let unit = word(i);
+    let unit = unit.strip_suffix('s').unwrap_or(&unit);
+    if !matches!(unit, "day" | "week" | "month" | "year") {
+        return None;
+    }
+    let j = next_nonspace(toks, i + 1)?;
+    let k = next_nonspace(toks, j + 1)?;
+    let first = date(k)?;
+    let (from, to, last) = match word(j).as_str() {
+        "until" | "till" => (today, first, k),
+        "since" => (first, today, k),
+        "between" => {
+            let and = next_nonspace(toks, k + 1)?;
+            let l = next_nonspace(toks, and + 1)?;
+            if !matches!(word(and).as_str(), "and" | "to") {
+                return None;
+            }
+            let second = date(l)?;
+            (first.min(second), first.max(second), l)
+        }
+        _ => return None,
+    };
+    let days = to.to_days() - from.to_days();
+    let count = match unit {
+        "day" => format!("{days} days"),
+        "week" => format!("({days} days to weeks)"),
+        "month" => format!("{} months", months_between(from, to)),
+        _ => format!("{} years", months_between(from, to) / 12),
+    };
+    Some((count, last + 1))
+}
+
 /// `@d + 3 weeks` and `@d - 2 months` become the date they land on; `@a - @b` becomes a number of days.
 fn date_math(toks: Vec<Tok>) -> Vec<Tok> {
     let mut toks = toks;
@@ -1129,6 +1241,8 @@ pub(crate) fn normalize(
     let toks = powered_calls(&toks);
     let toks = currency(toks);
     let toks = dates(toks, today, is_name);
+    let toks = weekdays(toks, is_name);
+    let toks = counted_between_dates(toks, today);
     let toks = date_math(toks);
     let toks = inch(toks);
     let toks = temperature_names(toks);

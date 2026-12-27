@@ -76,7 +76,9 @@ Everything fend-core reads (arithmetic, powers, roots, trig, logs, factorial, `m
 - `today`, `tomorrow`, `yesterday`, `2026-12-21`, `Jan 12 2027`, `Jan 12, 2027`, `12 January 2027` are dates.
   A month and day with no year (`Dec 25`) is a `Syntax` error: the engine does not guess the year.
   `date + 3 weeks`, `+ 2 months`, `- 1 year` land on the calendar date (Jan 31 + 1 month is Feb 28);
-  `date - date` is a number of days.
+  `date - date` is a number of days. `days until <date>` and `days since <date>` count from today, as do `weeks`,
+  `months` and `years` (whole calendar months and years). `days between <date> and <date>` (or `to`) counts in
+  either order. A weekday before a date is read and not checked: the date decides.
 - A percentage typed first and scaled by plain numbers stays a percentage (`20% * 3` is `60%`, `50% / 2` is `25%`); a
   percentage applied to a plain number or quantity, or a name holding one, gives a plain number (`50 * 20%` is 10,
   `100 / 50%` is 200, `rate * 1000` is 50); `10% / 5%` is 2.

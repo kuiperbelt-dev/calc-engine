@@ -254,7 +254,8 @@ pub(crate) fn format_decimal(
                 e >= 15 || e >= digits as i32
             };
             if !rounded.is_zero() && (too_small || too_big) {
-                rounded.scientific(false)
+                // Hundreds of digits before the exponent say nothing; `Answer::exact` keeps them all.
+                rounded.round_sig(digits.max(1)).scientific(false)
             } else {
                 rounded.plain()
             }

@@ -80,6 +80,15 @@ impl Locale {
         }
     }
 
+    /// A number written with a period and no grouping ("-1234.5"), with these separators. Other text, such as
+    /// "1/3", comes back as it is.
+    pub fn write(&self, plain: &str) -> String {
+        match crate::numfmt::Decimal::parse(plain) {
+            Some(_) => crate::numfmt::localize(plain, self),
+            None => plain.to_string(),
+        }
+    }
+
     /// From LC_ALL, LC_NUMERIC, then LANG.
     pub fn from_env() -> Locale {
         for key in ["LC_ALL", "LC_NUMERIC", "LANG"] {

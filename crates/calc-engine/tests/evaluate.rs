@@ -715,3 +715,78 @@ fn messages_say_what_is_wrong_in_plain_words() {
         );
     }
 }
+
+#[test]
+fn days_and_weeks_until_or_since_a_date_are_counted() {
+    for (typed, shown) in [
+        ("days until Dec 25 2027", "369 days"),
+        ("days till 25 December 2026", "4 days"),
+        ("Days Until 2026-12-22", "1 day"),
+        ("days since Jan 1 2026", "354 days"),
+        ("days until Dec 1 2026", "-20 days"),
+        ("weeks until Jan 4 2027", "2 weeks"),
+        ("days until today", "0 days"),
+        ("months until Feb 21 2027", "2 months"),
+        ("months until Feb 20 2027", "1 month"),
+        ("months since Oct 22 2026", "1 month"),
+        ("years until Dec 21 2029", "3 years"),
+        ("years until Dec 20 2029", "2 years"),
+    ] {
+        assert_eq!(text(typed), shown, "{typed}");
+    }
+}
+
+#[test]
+fn a_huge_exact_number_is_written_to_the_shown_digits() {
+    let a = evaluate("100!", &ctx()).unwrap();
+    assert_eq!(a.text, "9.332621544e157");
+    assert_eq!(a.exact.as_ref().unwrap().len(), 158);
+    assert_eq!(text("170!"), "7.257415615e306");
+}
+
+#[test]
+fn a_locale_writes_a_plain_number_with_its_separators() {
+    assert_eq!(
+        Locale::en_us().write("121932631112635269"),
+        "121,932,631,112,635,269"
+    );
+    assert_eq!(Locale::de_de().write("-1234.5"), "-1.234,5");
+    assert_eq!(Locale::plain().write("1234.5"), "1234.5");
+    assert_eq!(Locale::en_us().write("1/3"), "1/3");
+}
+
+#[test]
+fn a_date_with_its_weekday_reads_back() {
+    for typed in [
+        "Friday, December 25, 2026",
+        "friday, 25 december 2026",
+        "Fri Dec 25 2026",
+        // A wrong weekday: the date counts, and the answer shows its own.
+        "Monday, December 25, 2026",
+    ] {
+        assert_eq!(text(typed), "Friday, 25 December 2026", "{typed}");
+    }
+    assert_eq!(
+        text("Friday, December 25, 2026 + 1 day"),
+        "Saturday, 26 December 2026"
+    );
+    assert_eq!(
+        text("Friday, 25 December 2026 - Mon, 21 December 2026"),
+        "4 days"
+    );
+}
+
+#[test]
+fn the_time_between_two_dates_is_counted_in_either_order() {
+    for (typed, shown) in [
+        ("days between Jan 1 2027 and Dec 25 2027", "358 days"),
+        ("days between Dec 25 2027 and Jan 1 2027", "358 days"),
+        ("days between 2027-01-01 to 2027-01-15", "14 days"),
+        ("weeks between Jan 1 2027 and Jan 15 2027", "2 weeks"),
+        ("months between Mar 15 2027 and Jan 15 2027", "2 months"),
+        ("years between Jan 1 2027 and Dec 31 2029", "2 years"),
+        ("days between today and Friday, December 25, 2026", "4 days"),
+    ] {
+        assert_eq!(text(typed), shown, "{typed}");
+    }
+}
