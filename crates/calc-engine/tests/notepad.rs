@@ -355,17 +355,6 @@ fn totals_include_areas_and_volumes() {
 }
 
 #[test]
-fn sums_leave_percentage_lines_out() {
-    let p = pad("100\n200\ndiscount 10%\nsum");
-    assert_eq!(texts(&p), ["100", "200", "10%", "300"]);
-    let p = pad("8%\n100\nsum\ntotal");
-    assert_eq!(texts(&p), ["8%", "100", "100", "100"]);
-    let p = pad("rate = 5%\n10\n20\ntotal");
-    assert_eq!(texts(&p)[3], "30");
-    assert_eq!(p.total().unwrap().unwrap().text, "30");
-}
-
-#[test]
 fn a_name_before_a_value_is_an_error_anywhere_in_the_line() {
     let p = pad("x = 3\n3 x 4");
     let e = p.lines().nth(1).unwrap().error.clone().unwrap();

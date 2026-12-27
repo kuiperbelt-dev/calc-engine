@@ -126,7 +126,15 @@ Line rules, top to bottom:
 - `above` (also `prev`, `ans`) is the result of the nearest line above with one. `line 3` is line 3's result.
 - `sum` and `subtotal` add the numbers above up to the nearest blank line, heading or earlier total line;
   `total` adds every number above except total lines. Mixed units are added by fend (`5 USD + 3 EUR`).
-  Percentage lines (`discount 10%`, `rate = 5%`) are rates, not amounts: sums leave them out.
+- A line whose result is a percentage counts in `sum`, `subtotal`, `total`, `pad.total()` and `total` used inside a
+  line, as that share of the amounts above it that the same sum adds up: `Dinner 86.40`, `tip 18%`, `total` is
+  101.952.
+  - Each percentage is taken of the amounts, not of other percentages: 100, `tax 7%`, `tip 18%` is 125.
+  - It takes away when it is negative (`-10%`) or its label has `discount`, `off`, `coupon`, `rebate` or `savings`.
+  - An assignment (`rate = 5%`) and a line with the word `rate` in its label only note a rate: they do not count.
+  - With no amount above it, it is left out; a sum of nothing but percentages has no result.
+  - Below a subtotal, it takes what the next total adds up: for `total` that is every amount above it, for `sum`
+    and `subtotal` the amounts since the subtotal.
 - A line with words and no math has kind `Text` and no result. Words around math are ignored when the rest
   evaluates: `Dinner 45 + 12` is 57, `lunch: 8 * 3 for the team` is 24, with `math_span` marking what was used.
   Math that fails is `Error` with the reason, including an unknown name next to an operator (`rnet * 12`).

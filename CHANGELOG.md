@@ -2,6 +2,8 @@
 
 ## 0.1.2 (not released yet)
 
+- A line that is only a percentage counts in the sheet's sums and totals, as that share of the amounts above it:
+  dinner 86.40 and a tip of 18% total 101.952. A discount takes away. A rate that is only noted does not count.
 - A time of day plus or minus a length of time is a time: `9:30 + 45 min` is 10:15, `9am + 90 min` is 10:30 am.
 - Spaces group thousands: `5 % × 1 000`. `kgs` and `cms` are read.
 - A mistyped unit after `to` or `in` is an error in a notepad line, not the amount unconverted.
