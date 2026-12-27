@@ -131,3 +131,10 @@ fn an_edit_to_a_percentage_updates_the_total() {
         "80"
     );
 }
+
+#[test]
+fn a_line_says_whether_it_is_a_share() {
+    let p = pad("dinner 80\ntip 18%\ntax rate 7%\nfee = 5%\ntotal");
+    let shares: Vec<bool> = p.lines().map(|l| l.is_share()).collect();
+    assert_eq!(shares, [false, true, false, false, false]);
+}

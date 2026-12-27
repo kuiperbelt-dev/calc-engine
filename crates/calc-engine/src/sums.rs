@@ -30,6 +30,16 @@ fn label_words(line: &LineResult) -> impl Iterator<Item = String> {
         .map(str::to_lowercase)
 }
 
+impl LineResult {
+    /// Whether the sums below take this line as a share of the amounts above it: a percentage that is not only a note
+    /// of a rate.
+    pub fn is_share(&self) -> bool {
+        self.answer
+            .as_ref()
+            .is_some_and(|a| is_percentage(a) && share_percent(self, a).is_some())
+    }
+}
+
 /// The percent a line adds to a sum, negative when it takes away. None for a line that only notes a rate: an
 /// assignment to a name, or a label with the word "rate".
 fn share_percent(line: &LineResult, a: &Answer) -> Option<String> {

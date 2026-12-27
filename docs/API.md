@@ -132,6 +132,7 @@ Line rules, top to bottom:
   - Each percentage is taken of the amounts, not of other percentages: 100, `tax 7%`, `tip 18%` is 125.
   - It takes away when it is negative (`-10%`) or its label has `discount`, `off`, `coupon`, `rebate` or `savings`.
   - An assignment (`rate = 5%`) and a line with the word `rate` in its label only note a rate: they do not count.
+    `line.is_share()` tells the two apart.
   - With no amount above it, it is left out; a sum of nothing but percentages has no result.
   - Below a subtotal, it takes what the next total adds up: for `total` that is every amount above it, for `sum`
     and `subtotal` the amounts since the subtotal.
