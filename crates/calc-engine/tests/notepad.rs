@@ -355,17 +355,6 @@ fn totals_include_areas_and_volumes() {
 }
 
 #[test]
-fn sums_leave_percentage_lines_out() {
-    let p = pad("100\n200\ndiscount 10%\nsum");
-    assert_eq!(texts(&p), ["100", "200", "10%", "300"]);
-    let p = pad("8%\n100\nsum\ntotal");
-    assert_eq!(texts(&p), ["8%", "100", "100", "100"]);
-    let p = pad("rate = 5%\n10\n20\ntotal");
-    assert_eq!(texts(&p)[3], "30");
-    assert_eq!(p.total().unwrap().unwrap().text, "30");
-}
-
-#[test]
 fn a_name_before_a_value_is_an_error_anywhere_in_the_line() {
     let p = pad("x = 3\n3 x 4");
     let e = p.lines().nth(1).unwrap().error.clone().unwrap();
@@ -440,4 +429,38 @@ fn a_reference_to_a_line_that_is_not_there_names_the_line() {
     assert_eq!(e.message, "no line 9 with a result above");
     assert_eq!(e.span, Some(0..6));
     assert_eq!(texts(&p)[4], "2");
+}
+
+#[test]
+fn a_mistyped_unit_to_convert_to_is_an_error_and_not_the_amount_unchanged() {
+    for (line, word) in [
+        ("5 mi to kmm", "kmm"),
+        ("trip 5 mi in kmm", "kmm"),
+        ("€50 in GBPxx", "GBPxx"),
+        ("$50 to eurr", "eurr"),
+    ] {
+        let mut pad = calc_engine::Notepad::new(common::ctx());
+        pad.set_text(line);
+        let l = pad.lines().next().unwrap();
+        assert!(l.answer.is_none(), "{line}");
+        assert_eq!(
+            l.error.as_ref().unwrap().message,
+            format!("Unknown unit: {word}")
+        );
+    }
+    // Words that are not meant as a unit stay words.
+    for (line, answer) in [
+        ("12 days in Paris", "12 days"),
+        ("5 to kmm", "5"),
+        ("6 feet in cms", "182.88 cm"),
+    ] {
+        let mut pad = calc_engine::Notepad::new(common::ctx());
+        pad.set_text(line);
+        let l = pad.lines().next().unwrap();
+        assert_eq!(
+            l.answer.as_ref().map(|a| a.text.as_str()),
+            Some(answer),
+            "{line}"
+        );
+    }
 }

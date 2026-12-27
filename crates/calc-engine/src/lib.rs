@@ -17,6 +17,7 @@ mod numread;
 mod options;
 mod programmer;
 mod rates;
+mod sums;
 
 pub use analysis::{Feature, FeatureKind, features, free_parameters};
 pub use answer::{Answer, Kind};

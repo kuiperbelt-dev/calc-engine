@@ -3,12 +3,12 @@
 
 use std::ops::Range;
 
-use crate::answer::{Answer, Kind, from_fend};
+use crate::answer::{Answer, Kind};
 use crate::context::Context;
 use crate::error::{ErrorKind, EvalError};
 use crate::eval::{evaluate_expanded, evaluate_plain, split_assignment};
 use crate::normalize::{Tok, next_nonspace, prev_nonspace, tokenize};
-use crate::numfmt::Decimal;
+use crate::sums::{all_values, block_values, fast_sum, join_values};
 
 /// What a line turned out to be.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,10 +135,11 @@ impl Notepad {
         &self.ctx
     }
 
-    /// The sum of every numeric line that is not itself a total; None when there are none.
+    /// The sum of every numeric line that is not itself a total, percentage lines counting as shares of the lines
+    /// above them; None when there is nothing to add.
     pub fn total(&self) -> Option<Result<Answer, EvalError>> {
         let results: Vec<&LineResult> = self.lines.iter().map(|l| &l.result).collect();
-        let values = all_values(&results, results.len());
+        let values = all_values(&self.ctx, &results, results.len());
         if values.is_empty() {
             return None;
         }
@@ -246,9 +247,9 @@ impl Notepad {
         if p.is_total {
             let word = p.text[p.expr_start..].trim().to_ascii_lowercase();
             let values = if word == "total" {
-                all_values(above, index)
+                all_values(&self.ctx, above, index)
             } else {
-                block_values(above, index)
+                block_values(&self.ctx, above, index)
             };
             if !self.ctx.vars.contains_key(&word)
                 && let Some(answer) = fast_sum(&values, &self.ctx)
@@ -272,7 +273,16 @@ impl Notepad {
             result.kind = LineKind::Error;
             result.error = Some(EvalError::new(
                 ErrorKind::Syntax,
-                "a name directly before a value would multiply; write `*`, or `of` for \"half of\"",
+                "A sign is missing after the name: write × or of",
+                Some(span),
+            ));
+            return result;
+        }
+        if let Some(span) = unit_typo(&p.text, start, &self.ctx) {
+            result.kind = LineKind::Error;
+            result.error = Some(EvalError::new(
+                ErrorKind::UnknownName,
+                format!("Unknown unit: {}", &p.text[span.clone()]),
                 Some(span),
             ));
             return result;
@@ -404,6 +414,43 @@ fn product_word(text: &str, start: usize, ctx: &Context) -> Option<Range<usize>>
         off += t.text().len();
     }
     None
+}
+
+/// The span of a last word that stands where a unit to convert to belongs and names none: `5 mi to kmm`. Dropping
+/// it, as other words around math are dropped, would give the amount unconverted as the answer.
+fn unit_typo(text: &str, start: usize, ctx: &Context) -> Option<Range<usize>> {
+    let end = text.trim_end().len();
+    let toks: Vec<Tok> = tokenize(&text[start..end])
+        .into_iter()
+        .filter(|t| !matches!(t, Tok::Space(_)))
+        .collect();
+    let [.., amount, joiner, Tok::Word(word)] = toks.as_slice() else {
+        return None;
+    };
+    let by_in = joiner.is_word("in");
+    if !(by_in || joiner.is_word("to")) || ctx.vars.contains_key(word) {
+        return None;
+    }
+    let quantity = match amount {
+        Tok::Num(_) => toks[..toks.len() - 2]
+            .iter()
+            .any(|t| matches!(t, Tok::Sym('$' | '€' | '£' | '¥'))),
+        Tok::Word(unit) => {
+            evaluate_plain(&format!("1 {unit}"), ctx).is_ok_and(|a| a.kind == Kind::Quantity)
+        }
+        _ => false,
+    };
+    if !quantity {
+        return None;
+    }
+    let unknown = crate::evaluate(&format!("1 m to {word}"), ctx)
+        .is_err_and(|e| e.kind == ErrorKind::UnknownName);
+    // "12 days in Paris" names a place; a capitalized word after "in" counts only when it starts as a currency does.
+    let a_name = by_in && word.starts_with(char::is_uppercase);
+    let code = word.get(..3).is_some_and(|c| {
+        crate::convert::find_unit(c).is_some_and(|(category, _)| category.id == "currency")
+    });
+    (unknown && (!a_name || code)).then(|| end - word.len()..end)
 }
 
 /// The first `line N` in the text that names no earlier line with a result: (N, span of `line N`).
@@ -554,18 +601,12 @@ fn resolve_deps(refs: &[Ref], ctx: &Context, above: &[&LineResult], index: usize
                 "line{n}={:?}",
                 line_answer(above, *n).map(|a| a.definition.clone())
             )),
-            Ref::Block => deps.push(format!("block={:?}", block_above(above, index))),
-            Ref::Everything => deps.push(format!("all={:?}", everything_above(above, index))),
+            Ref::Block => deps.push(format!("block={:?}", block_above(ctx, above, index))),
+            Ref::Everything => deps.push(format!("all={:?}", everything_above(ctx, above, index))),
             Ref::Today => deps.push(format!("today={}", ctx.today().iso())),
         }
     }
     deps
-}
-
-/// What a sum adds: numbers and quantities. A percentage is a rate, not an amount, and adding it to amounts
-/// has no one right reading (`discount 10%` could take off or add), so sums leave it out.
-fn numeric(a: &Answer) -> bool {
-    matches!(a.kind, Kind::Number | Kind::Quantity) && a.unit.as_deref() != Some("%")
 }
 
 fn previous_answer<'a>(above: &[&'a LineResult]) -> Option<&'a Answer> {
@@ -576,72 +617,9 @@ fn line_answer<'a>(above: &[&'a LineResult], n: usize) -> Option<&'a Answer> {
     above.get(n.checked_sub(1)?).and_then(|l| l.answer.as_ref())
 }
 
-fn join_values(values: &[&Answer]) -> Option<String> {
-    if values.is_empty() {
-        return None;
-    }
-    Some(
-        values
-            .iter()
-            .map(|a| format!("({})", a.definition))
-            .collect::<Vec<_>>()
-            .join(" + "),
-    )
-}
-
-/// The numbers between the nearest blank line, heading or earlier total above, and this line.
-fn block_values<'a>(above: &[&'a LineResult], index: usize) -> Vec<&'a Answer> {
-    let mut values = Vec::new();
-    for l in above[..index.min(above.len())].iter().rev() {
-        if matches!(l.kind, LineKind::Blank | LineKind::Heading) || l.is_total {
-            break;
-        }
-        if let Some(a) = l.answer.as_ref().filter(|a| numeric(a)) {
-            values.push(a);
-        }
-    }
-    values.reverse();
-    values
-}
-
-fn all_values<'a>(above: &[&'a LineResult], index: usize) -> Vec<&'a Answer> {
-    above[..index.min(above.len())]
-        .iter()
-        .filter(|l| !l.is_total)
-        .filter_map(|l| l.answer.as_ref().filter(|a| numeric(a)))
-        .collect()
-}
-
-fn block_above(above: &[&LineResult], index: usize) -> Option<String> {
-    join_values(&block_values(above, index))
-}
-
-fn everything_above(above: &[&LineResult], index: usize) -> Option<String> {
-    join_values(&all_values(above, index))
-}
-
-/// Adds exact numbers in the same unit without going through the expression parser: a sum over hundreds of lines
-/// is then as cheap as one addition per line.
-fn fast_sum(values: &[&Answer], ctx: &Context) -> Option<Answer> {
-    let first = values.first()?;
-    if values.iter().any(|a| a.approximate || a.unit != first.unit) {
-        return None;
-    }
-    let decimals: Vec<Decimal> = values
-        .iter()
-        .map(|a| Decimal::parse(&a.number))
-        .collect::<Option<_>>()?;
-    let total = Decimal::sum(&decimals)?;
-    let raw = match &first.unit {
-        Some(u) => format!("{} {u}", total.plain()),
-        None => total.plain(),
-    };
-    Some(from_fend(&raw, &ctx.options, None))
-}
-
 /// Replaces `sum`, `above` and `line N` with the values they stand for. Unresolvable references become an
 /// unknown name, which the line reports.
-fn expand_refs(expr: &str, _ctx: &Context, above: &[&LineResult], index: usize) -> String {
+fn expand_refs(expr: &str, ctx: &Context, above: &[&LineResult], index: usize) -> String {
     let toks = tokenize(expr);
     let mut out = String::new();
     let mut i = 0;
@@ -651,8 +629,8 @@ fn expand_refs(expr: &str, _ctx: &Context, above: &[&LineResult], index: usize) 
                 "above" | "prev" | "previous" | "ans" => {
                     previous_answer(above).map(|a| a.definition.clone())
                 }
-                "sum" | "subtotal" => block_above(above, index),
-                "total" => everything_above(above, index),
+                "sum" | "subtotal" => block_above(ctx, above, index),
+                "total" => everything_above(ctx, above, index),
                 "line" => match (toks.get(i + 1), toks.get(i + 2)) {
                     (Some(Tok::Space(_)), Some(Tok::Num(n))) => {
                         let v = n
@@ -673,7 +651,7 @@ fn expand_refs(expr: &str, _ctx: &Context, above: &[&LineResult], index: usize) 
             };
             // A defined name wins over a keyword of the same spelling.
             if let Some(v) = sub
-                && !_ctx.vars.contains_key(w)
+                && !ctx.vars.contains_key(w)
             {
                 out.push_str(&format!("({v})"));
                 i += 1;
@@ -790,4 +768,12 @@ fn candidate_spans(text: &str, start: usize, is_ref: &dyn Fn(&str) -> bool) -> V
     } else {
         unambiguous
     }
+}
+
+fn block_above(ctx: &Context, above: &[&LineResult], index: usize) -> Option<String> {
+    join_values(&block_values(ctx, above, index))
+}
+
+fn everything_above(ctx: &Context, above: &[&LineResult], index: usize) -> Option<String> {
+    join_values(&all_values(ctx, above, index))
 }

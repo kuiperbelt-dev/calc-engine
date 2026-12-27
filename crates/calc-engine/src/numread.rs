@@ -92,7 +92,14 @@ pub(crate) fn read_numbers(input: &str, locale: &Locale) -> Result<Read, EvalErr
                 break;
             }
         }
-        let run: String = chars[begin..i].iter().map(|c| c.1).collect();
+        let mut run: String = chars[begin..i].iter().map(|c| c.1).collect();
+        let grouped = can_start_groups(&run, &text);
+        if grouped {
+            while let Some(len) = spaced_group(&chars[i..]) {
+                run.extend(chars[i + 1..i + len].iter().map(|c| c.1));
+                i += len;
+            }
+        }
         let span = byte(begin)..byte(i);
         let read = read_run(&run, locale).ok_or_else(|| {
             EvalError::new(
@@ -104,12 +111,53 @@ pub(crate) fn read_numbers(input: &str, locale: &Locale) -> Result<Read, EvalErr
                 Some(span.clone()),
             )
         })?;
-        if read != run {
+        if read != input[span.clone()] {
             edits.push((span, text.len()..text.len() + read.len()));
         }
         text.push_str(&read);
     }
     Ok(Read { text, edits })
+}
+
+/// Whether spaces may group the digits that follow `run`: one to three digits, at the start of the expression or
+/// after a sign. After a word they are two numbers, as in `hotel 3 120`.
+fn can_start_groups(run: &str, before: &str) -> bool {
+    let before = before.trim_end();
+    let after_sign = match before.chars().next_back() {
+        None => true,
+        Some('x' | 'X') => {
+            let left = before[..before.len() - 1].chars().next_back();
+            left.is_some_and(|c| c == ' ' || c == ')' || c == '%' || c.is_ascii_digit())
+        }
+        Some(c) => "+-*/^(=:,×÷−·$€£¥".contains(c),
+    };
+    after_sign && (1..=3).contains(&run.len()) && digits(run) && !run.starts_with('0')
+}
+
+/// The length of a space and a group of exactly three digits at the start of `rest`, with the decimals the last
+/// group may carry.
+fn spaced_group(rest: &[(usize, char)]) -> Option<usize> {
+    let digit = |i: usize| rest.get(i).is_some_and(|c| c.1.is_ascii_digit());
+    let space = rest
+        .first()
+        .is_some_and(|c| matches!(c.1, ' ' | '\u{a0}' | NARROW_NBSP));
+    if !(space && digit(1) && digit(2) && digit(3)) {
+        return None;
+    }
+    let mut len = 4;
+    if rest
+        .get(len)
+        .is_some_and(|c| c.1.is_alphanumeric() && !c.1.is_alphabetic())
+    {
+        return None;
+    }
+    if rest.get(len).is_some_and(|c| matches!(c.1, '.' | ',')) && digit(len + 1) {
+        len += 1;
+        while digit(len) {
+            len += 1;
+        }
+    }
+    Some(len)
 }
 
 /// A mark that can begin a number without a leading digit (`.5`, `,5`).

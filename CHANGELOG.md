@@ -1,5 +1,15 @@
 # calc-engine changelog
 
+## 0.1.2 (2026-12-27)
+
+- A line that is only a percentage counts in the total as that share of the amounts above it: `dinner 80`,
+  `tip 18%`, `total` is 94.4. A discount takes away. A line that notes a rate (`tax rate 7%`, `fee = 5%`) does not count.
+- `LineResult::is_share` says whether sums count a line that way.
+- A time of day plus or minus a length of time is a time: `9:30 + 45 min` is 10:15, `9am + 90 min` is 10:30 am.
+- Spaces group thousands: `5 % × 1 000`. `kgs` and `cms` are read.
+- A mistyped unit after `to` or `in` is an error in a notepad line, not the amount unconverted.
+- Error messages are in plain words: `Unknown word: Rent`, `kg and m can't be added`.
+
 ## 0.1.1 (2026-12-27)
 
 - Fixed wrong answers when a term multiplied or divided by a percentage is added to something: `10 + 200/50%`

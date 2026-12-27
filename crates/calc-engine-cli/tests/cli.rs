@@ -46,10 +46,7 @@ fn prints_the_answer() {
 fn errors_point_at_the_problem_and_exit_1() {
     let (out, err, code) = run(&["3 + foo * 2"], None);
     assert_eq!((out.as_str(), code), ("", 1));
-    assert_eq!(
-        err,
-        "error: unknown identifier 'foo'\n  3 + foo * 2\n      ^^^\n"
-    );
+    assert_eq!(err, "error: Unknown word: foo\n  3 + foo * 2\n      ^^^\n");
 }
 
 #[test]

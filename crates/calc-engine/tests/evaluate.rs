@@ -652,3 +652,66 @@ fn a_date_without_a_year_is_an_error_that_says_so() {
         assert_eq!(a.iso_date.as_deref(), Some(iso), "{expr}");
     }
 }
+
+#[test]
+fn a_time_of_day_plus_a_length_of_time_is_a_time() {
+    for (typed, time) in [
+        ("9:30 + 45 min", "10:15"),
+        ("9:30 - 45 min", "8:45"),
+        ("9am + 90 min", "10:30 am"),
+        ("11:45 am + 30 minutes", "12:15 pm"),
+        ("12am + 1 hour 5 min", "1:05 am"),
+        ("14:00 + 1.5 h - 10 mins", "15:20"),
+    ] {
+        assert_eq!(text(typed), time, "{typed}");
+    }
+    let e = evaluate("23:30 + 1 hour", &ctx()).unwrap_err();
+    assert_eq!(e.message, "That goes past midnight");
+    for doubtful in [
+        "9:30 + 45",
+        "1:30 + 2:45",
+        "25:00 + 1 h",
+        "13pm + 1 h",
+        "9:5 + 1 min",
+    ] {
+        assert!(evaluate(doubtful, &ctx()).is_err(), "{doubtful}");
+    }
+}
+
+#[test]
+fn spaces_group_thousands_at_the_start_and_after_a_sign() {
+    assert_eq!(text("5 % × 1 000"), "5000%");
+    assert_eq!(text("1 000 000 + 1"), "1000001");
+    assert_eq!(text("2 * 12 500.5"), "25001");
+    assert_eq!(text("3 x 1\u{a0}000"), "3000");
+    for not_one_number in ["1 00", "1 0000", "0 500", "1000 000"] {
+        assert!(
+            evaluate(not_one_number, &ctx()).map_or(true, |a| !a.text.starts_with("1000")),
+            "{not_one_number}"
+        );
+    }
+}
+
+#[test]
+fn plural_kilograms_and_centimeters_are_read() {
+    assert_eq!(text("2 kgs to g"), "2000 g");
+    assert_eq!(text("1 m to cms"), "100 cm");
+    assert_eq!(text("250 cms in m"), "2.5 m");
+}
+
+#[test]
+fn messages_say_what_is_wrong_in_plain_words() {
+    for (typed, message) in [
+        ("Rent + 1", "Unknown word: Rent"),
+        ("5 mi to kmm", "Unknown unit: kmm"),
+        ("5 kg + 3 m", "kg and m can't be added"),
+        ("5 kg to m", "kg can't be converted to m"),
+        ("1/0", "Can't divide by zero"),
+    ] {
+        assert_eq!(
+            evaluate(typed, &ctx()).unwrap_err().message,
+            message,
+            "{typed}"
+        );
+    }
+}

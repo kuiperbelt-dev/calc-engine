@@ -40,14 +40,14 @@ It is not on crates.io. Depend on a tagged version:
 
 ```toml
 [dependencies]
-calc-engine = { git = "https://github.com/prestonbrown/calc-engine", tag = "v0.1.1" }
+calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.2" }
 ```
 
 To build a program against a local checkout instead, patch the dependency in a `.cargo/config.toml`, either the
 program's own or one in a folder above it. A relative path starts at the folder that holds `.cargo`.
 
 ```toml
-[patch."https://github.com/prestonbrown/calc-engine"]
+[patch."https://github.com/kuiperbelt-dev/calc-engine"]
 calc-engine = { path = "calc-engine/crates/calc-engine" }
 ```
 

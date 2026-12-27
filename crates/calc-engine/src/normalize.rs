@@ -503,6 +503,29 @@ fn inch(toks: Vec<Tok>) -> Vec<Tok> {
     out
 }
 
+/// `kgs` and `cms` as people write them after a number or `to`: fend knows neither, and reads `KGS` as a currency.
+fn plural_units(toks: Vec<Tok>, is_name: &dyn Fn(&str) -> bool) -> Vec<Tok> {
+    let mut out = toks.clone();
+    for (i, t) in toks.iter().enumerate() {
+        let Tok::Word(w) = t else { continue };
+        let unit = match w.as_str() {
+            "kgs" => "kg",
+            "cms" => "cm",
+            _ => continue,
+        };
+        let placed = prev_nonspace(&toks, i).is_some_and(|p| {
+            matches!(toks[p], Tok::Num(_))
+                || toks[p].is_word("to")
+                || toks[p].is_word("in")
+                || toks[p].is_word("as")
+        });
+        if placed && !is_name(w) {
+            out[i] = Tok::Word(unit.into());
+        }
+    }
+    out
+}
+
 fn temperature_names(toks: Vec<Tok>) -> Vec<Tok> {
     toks.into_iter()
         .map(|t| match &t {
@@ -1102,6 +1125,7 @@ pub(crate) fn normalize(
 ) -> String {
     let toks = letter_x(tokenize(&clean(input)), is_name);
     let toks = words(toks);
+    let toks = plural_units(toks, is_name);
     let toks = powered_calls(&toks);
     let toks = currency(toks);
     let toks = dates(toks, today, is_name);
