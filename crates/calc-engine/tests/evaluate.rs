@@ -483,6 +483,27 @@ fn a_percentage_used_as_a_rate_gives_a_plain_number() {
 }
 
 #[test]
+fn a_term_scaled_by_a_percentage_adds_as_a_number() {
+    assert_eq!(text("10 + 200/50%"), "410");
+    assert_eq!(text("8 - 50/4%"), "-1242");
+    assert_eq!(text("3 + (6/15%)"), "43");
+    assert_eq!(text("200/50% + 10"), "410");
+    assert_eq!(text("$10 + $200/50%"), "410 USD");
+}
+
+#[test]
+fn the_letter_x_multiplies() {
+    assert_eq!(text("5% x 1000"), text("5% * 1000"));
+    assert_eq!(text("2.5 x 4 + 1"), "11");
+    assert_eq!(text("3x4"), "12");
+    assert_eq!(text("3 x (1 + 1)"), "6");
+    assert_eq!(text("2 x $5"), "10 USD");
+    assert_eq!(text("0 x 5"), "0");
+    assert_eq!(text("0x10"), "0x10");
+    assert_eq!(text("0xff + 1"), "0x100");
+}
+
+#[test]
 fn units_with_an_exponent_are_quantities() {
     for (expr, value, unit) in [
         ("12 ft * 10 ft", 120.0, "ft^2"),

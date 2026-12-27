@@ -152,13 +152,21 @@ fn percents_as_numbers(text: &str) -> String {
     out
 }
 
-/// True when the text multiplies or divides and does not ask for a percentage with `to %`.
-fn scales_a_percentage(text: &str) -> bool {
+/// True when the text multiplies or divides and a percentage takes part, typed in it or through a variable.
+fn scales_a_percentage(text: &str, ctx: &Context) -> bool {
     let toks = tokenize(text);
-    let asks = toks.iter().enumerate().any(|(i, t)| {
-        t.is_word("to") && next_nonspace(&toks, i + 1).is_some_and(|n| toks[n] == Tok::Sym('%'))
-    });
-    !asks && toks.iter().any(|t| matches!(t, Tok::Sym('*' | '/')))
+    let percent = |toks: &[Tok]| {
+        toks.windows(2)
+            .any(|w| matches!(w, [Tok::Num(_), Tok::Sym('%')]))
+            || toks
+                .windows(3)
+                .any(|w| matches!(w, [Tok::Num(_), Tok::Space(_), Tok::Sym('%')]))
+    };
+    toks.iter().any(|t| matches!(t, Tok::Sym('*' | '/')))
+        && (percent(&toks)
+            || toks.iter().any(|t| {
+                matches!(t, Tok::Word(w) if ctx.vars.get(w).is_some_and(|v| percent(&tokenize(&v.definition))))
+            }))
 }
 
 /// `20% * 3` and `50% / 2`: a percentage typed first, scaled by plain numbers, is still a percentage.
@@ -170,19 +178,17 @@ fn percent_scaled_by_numbers(text: &str) -> bool {
     starts && toks.iter().filter(|t| **t == Tok::Sym('%')).count() == 1
 }
 
-/// Runs already normalized text. A percentage that is multiplied or divided is a rate, so the answer is the
-/// number (`50 * 20%` is 10, not "1000%"); fend would write the same value as a percentage. A percentage
-/// typed first and scaled by plain numbers stays one (`20% * 3` is 60%).
+/// Runs already normalized text. A percentage that is multiplied or divided is a rate, so it is calculated as
+/// the number it stands for: `50 * 20%` is 10, not "1000%", and `10 + 200/50%` is 410, where fend adds the
+/// 4 per percent as 0.04. A percentage typed first and scaled by plain numbers stays one (`20% * 3` is 60%).
 fn run(text: &str, original: &str, ctx: &Context) -> Result<Answer, EvalError> {
-    let answer = run_with(text, original, ctx, false)?;
-    if answer.unit.as_deref() == Some("%")
-        && scales_a_percentage(text)
+    if scales_a_percentage(text, ctx)
         && !percent_scaled_by_numbers(text)
         && let Ok(plain) = run_with(&percents_as_numbers(text), original, ctx, true)
     {
         return Ok(plain);
     }
-    Ok(answer)
+    run_with(text, original, ctx, false)
 }
 
 fn run_with(

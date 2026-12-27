@@ -68,7 +68,7 @@ impl Compiled {
             read.text
         } else {
             // The reading rules (percent, dates, angle) apply to the body before it is wrapped in the lambda.
-            let is_name = |w: &str| ctx.vars.contains_key(w);
+            let is_name = |w: &str| w == "x" || ctx.vars.contains_key(w);
             crate::normalize::normalize(&read.text, ctx.today(), ctx.options.angle, &is_name)
         };
         // The points are written with a period: no locale applies to the text the engine sees.

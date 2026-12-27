@@ -951,6 +951,40 @@ fn words(toks: Vec<Tok>) -> Vec<Tok> {
     t
 }
 
+/// The letter x between two quantities is a multiplication sign: `5% x 1000`, `3x4`, `5 ft x 3 ft`. An x that
+/// is a name (a variable, or the variable of a graph) stays one.
+fn letter_x(toks: Vec<Tok>, is_name: &dyn Fn(&str) -> bool) -> Vec<Tok> {
+    let mut out = Vec::with_capacity(toks.len());
+    for (i, t) in toks.iter().enumerate() {
+        if let Tok::Word(w) = t
+            && let Some(rest) = w.strip_prefix(['x', 'X'])
+            && !is_name(w)
+            && !is_name("x")
+            && !(i > 0 && toks[i - 1] == Tok::Num("0".into())) // a hex number such as 0x10
+            && prev_nonspace(&toks, i).is_some_and(|p| {
+                matches!(toks[p], Tok::Num(_) | Tok::Word(_) | Tok::Sym('%' | ')'))
+            })
+        {
+            let next = next_nonspace(&toks, i + 1).map(|n| &toks[n]);
+            let sign = rest.is_empty()
+                && matches!(
+                    next,
+                    Some(Tok::Num(_) | Tok::Sym('(' | '$' | '€' | '£' | '¥'))
+                );
+            if sign {
+                out.push(Tok::Sym('*'));
+                continue;
+            }
+            if !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit()) {
+                out.extend([Tok::Sym('*'), Tok::Num(rest.into())]);
+                continue;
+            }
+        }
+        out.push(t.clone());
+    }
+    tokenize(&join(&out))
+}
+
 /// Everything above, in order.
 pub(crate) fn normalize(
     input: &str,
@@ -958,7 +992,8 @@ pub(crate) fn normalize(
     angle: Angle,
     is_name: &dyn Fn(&str) -> bool,
 ) -> String {
-    let toks = words(tokenize(&clean(input)));
+    let toks = letter_x(tokenize(&clean(input)), is_name);
+    let toks = words(toks);
     let toks = powered_calls(&toks);
     let toks = currency(toks);
     let toks = dates(toks, today, is_name);
@@ -1080,6 +1115,15 @@ mod tests {
         assert_eq!(n("half of 8"), "(1/2) * 8");
         assert_eq!(n("15% off $240"), "(240 USD) * (1 - 15/100)");
         assert_eq!(n("3 × 2 − 1"), "3 * 2 - 1");
+        assert_eq!(n("5% x 1000"), "5% * 1000");
+        assert_eq!(n("3x4.5 + 1"), "3*4.5 + 1");
+        assert_eq!(n("5 ft X 3 ft"), "5 ft * 3 ft");
+        assert_eq!(n("3x"), "3x");
+        assert_eq!(n("x 3"), "x 3");
+        assert_eq!(
+            normalize("2 x (x + 1)", TODAY, Angle::Radians, &|w| w == "x"),
+            "2 x (x + 1)"
+        );
         assert_eq!(n("2e−3"), "2e-3");
         assert_eq!(n("at 5"), "at 5");
     }
