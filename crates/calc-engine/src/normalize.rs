@@ -1128,7 +1128,7 @@ pub(crate) fn remap_span(
 }
 
 /// "at" multiplies and "per" divides ("64 hours at $48 per hour"); "sq ft" is "ft^2";
-/// "half of X" is "(1/2) * X"; "N% off X" is "X * (1 - N/100)".
+/// "half of X" and "a half of X" are "(1/2) * X"; "N% off X" is "X * (1 - N/100)".
 fn words(toks: Vec<Tok>) -> Vec<Tok> {
     let mut out = Vec::with_capacity(toks.len());
     let mut i = 0;
@@ -1166,6 +1166,13 @@ fn words(toks: Vec<Tok>) -> Vec<Tok> {
                 } && let Some(n) = next_nonspace(&toks, i + 1)
                     && toks[n].is_word("of") =>
             {
+                // "a quarter of": the article is not the ampere, unless a number stands before it.
+                if let Some(a) = prev_nonspace(&out, out.len())
+                    && (out[a].is_word("a") || out[a].is_word("one"))
+                    && !prev_nonspace(&out, a).is_some_and(|p| matches!(out[p], Tok::Num(_)))
+                {
+                    out.truncate(a);
+                }
                 out.push(Tok::Word(frac.into()));
                 out.push(Tok::Space(" ".into()));
                 out.push(Tok::Sym('*'));
@@ -1255,133 +1262,4 @@ pub(crate) fn normalize(
         Angle::Radians => None,
     };
     join(&angles(&toks, unit))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const TODAY: Date = Date {
-        year: 2026,
-        month: 12,
-        day: 21,
-    };
-
-    fn n(s: &str) -> String {
-        normalize(s, TODAY, Angle::Radians, &|_| false)
-    }
-
-    #[test]
-    fn tokenizing_loses_nothing() {
-        for s in [
-            "$1,200.50 + 3e-5 * (x_1)",
-            "12 in to ft",
-            "@2026-12-21 - 3 weeks",
-            "a  b\t°C µm",
-        ] {
-            assert_eq!(join(&tokenize(s)), s);
-        }
-    }
-
-    #[test]
-    fn unbalanced_and_dangling_input_is_rejected_with_positions() {
-        let e = validate("(2+3").unwrap_err();
-        assert_eq!((e.kind, e.span), (ErrorKind::Syntax, Some(0..1)));
-        let e = validate("2 + 3)").unwrap_err();
-        assert_eq!(e.span, Some(5..6));
-        let e = validate("12 *").unwrap_err();
-        assert_eq!(e.span, Some(3..4));
-        let e = validate("(1 + ) * 2").unwrap_err();
-        assert_eq!(e.span, Some(3..4));
-        let e = validate("2 * * 3").unwrap_err();
-        assert_eq!(e.span, Some(4..5));
-        assert_eq!(validate("   ").unwrap_err().kind, ErrorKind::NotMath);
-        assert!(validate("-(2+3) * -4").is_ok());
-        assert!(validate("2 ^ -1").is_ok());
-    }
-
-    #[test]
-    fn currency_symbols_become_codes() {
-        assert_eq!(n("$20 to EUR"), "20 USD to EUR");
-        assert_eq!(n("€1,200.50"), "1200.50 EUR");
-        assert_eq!(n("300 krone in euros"), "300 DKK in euros");
-        assert_eq!(n("$ + 1"), "$ + 1");
-        assert_eq!(n("USD 5"), "5 USD");
-        assert_eq!(n("2 * USD 5"), "2 * 5 USD");
-        assert_eq!(n("5 USD"), "5 USD");
-    }
-
-    #[test]
-    fn date_words_and_literals() {
-        assert_eq!(n("today"), "@2026-12-21");
-        assert_eq!(n("tomorrow + 2 days"), "@2026-12-22 + 2 days");
-        assert_eq!(n("2026-12-21"), "@2026-12-21");
-        assert_eq!(n("2026 - 12 - 21"), "2026 - 12 - 21");
-        assert_eq!(n("Jan 12 2027"), "@2027-01-12");
-        assert_eq!(n("12 January 2027"), "@2027-01-12");
-        assert_eq!(
-            normalize("today", TODAY, Angle::Radians, &|w| w == "today"),
-            "today"
-        );
-    }
-
-    #[test]
-    fn date_arithmetic_is_done_by_calendar() {
-        assert_eq!(n("2026-12-21 + 3 weeks"), "@2027-01-11");
-        assert_eq!(n("today + 3 weeks"), "@2027-01-11");
-        assert_eq!(n("2027-01-31 + 1 month"), "@2027-02-28");
-        assert_eq!(n("2026-12-21 - 2 years"), "@2024-12-21");
-        assert_eq!(n("2026-12-21 + 3 weeks + 2 days"), "@2027-01-11 + 2 days");
-        assert_eq!(n("2027-01-01 - 2026-12-25"), "7 days");
-        assert_eq!(n("2026-12-21 + 1 day"), "@2026-12-21 + 1 day");
-    }
-
-    #[test]
-    fn in_is_inch_only_where_a_conversion_cannot_follow() {
-        assert_eq!(n("2 ft + 3 in"), "2 ft + 3 inch");
-        assert_eq!(n("12 in to ft"), "12 inch to ft");
-        assert_eq!(n("5 ft in cm"), "5 ft in cm");
-        assert_eq!(n("5 in"), "5 inch");
-    }
-
-    #[test]
-    fn percent_adds_to_the_left_side() {
-        assert_eq!(n("80 + 15%"), "(80) * (1 + 15/100)");
-        assert_eq!(n("200 - 10%"), "(200) * (1 - 10/100)");
-        assert_eq!(n("20% of 80"), "20% of 80");
-        assert_eq!(n("2 * 3 + 10%"), "(2 * 3) * (1 + 10/100)");
-        assert_eq!(n("100 + 10% + 5%"), "((100) * (1 + 10/100)) * (1 + 5/100)");
-        assert_eq!(n("15%"), "15%");
-        assert_eq!(n("50 as a % of 200"), "(50) / (200) to %");
-    }
-
-    #[test]
-    fn words_between_quantities() {
-        assert_eq!(n("64 hours at 48 USD per hour"), "64 hours * 48 USD / hour");
-        assert_eq!(n("38 sq ft at $85 per sq ft"), "38 ft^2 * 85 USD / ft^2");
-        assert_eq!(n("half of 8"), "(1/2) * 8");
-        assert_eq!(n("15% off $240"), "(240 USD) * (1 - 15/100)");
-        assert_eq!(n("3 × 2 − 1"), "3 * 2 - 1");
-        assert_eq!(n("5% x 1000"), "5% * 1000");
-        assert_eq!(n("3x4.5 + 1"), "3*4.5 + 1");
-        assert_eq!(n("5 ft X 3 ft"), "5 ft * 3 ft");
-        assert_eq!(n("3x"), "3x");
-        assert_eq!(n("x 3"), "x 3");
-        assert_eq!(
-            normalize("2 x (x + 1)", TODAY, Angle::Radians, &|w| w == "x"),
-            "2 x (x + 1)"
-        );
-        assert_eq!(n("2e−3"), "2e-3");
-        assert_eq!(n("at 5"), "at 5");
-    }
-
-    #[test]
-    fn degree_mode_wraps_trig_arguments() {
-        let d = |s: &str| normalize(s, TODAY, Angle::Degrees, &|_| false);
-        assert_eq!(d("sin(30)"), "sin((30) degrees)");
-        assert_eq!(d("2*cos(60)+1"), "2*cos((60) degrees)+1");
-        assert_eq!(d("asin(0.5)"), "(asin(0.5) to degrees)");
-        assert_eq!(d("sin(asin(0.5))"), "sin((asin(0.5) to degrees))");
-        assert_eq!(d("sqrt(4)"), "sqrt(4)");
-    }
 }

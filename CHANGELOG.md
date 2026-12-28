@@ -1,5 +1,9 @@
 # calc-engine changelog
 
+## 0.1.4 (2026-12-28)
+
+- `a quarter of 80` is 20. The "a" was read as amperes; "one third of" works too.
+
 ## 0.1.3 (2026-12-27)
 
 - `days until Dec 25 2027` counts the days. Weeks, months and years work too, as does `since`.

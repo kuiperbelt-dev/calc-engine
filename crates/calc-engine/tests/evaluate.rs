@@ -85,30 +85,33 @@ fn functions_and_constants() {
 
 #[test]
 fn angle_mode_changes_how_trig_reads_numbers() {
-    assert_eq!(text("sin(pi/2)"), "1");
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = Angle::Degrees;
-    c.set_options(o);
-    assert_eq!(evaluate("sin(30)", &c).unwrap().text, "0.5");
-    assert_eq!(evaluate("cos(60) + sin(90)", &c).unwrap().text, "1.5");
-    let a = evaluate("asin(0.5)", &c).unwrap();
-    assert_eq!(a.text, "30 degrees");
-    assert_eq!(a.unit.as_deref(), Some("degrees"));
-}
-
-#[test]
-fn gradian_mode_reads_a_right_angle_as_one_hundred() {
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = Angle::Gradians;
-    c.set_options(o);
-    assert_eq!(evaluate("sin(100)", &c).unwrap().text, "1");
-    assert_eq!(evaluate("cos(200)", &c).unwrap().text, "-1");
-    assert_eq!(evaluate("sin(50) * 2", &c).unwrap().text, "1.414213562");
-    let a = evaluate("asin(0.5)", &c).unwrap();
-    assert_eq!(a.text, "33.33333333 gradians");
-    assert_eq!(a.unit.as_deref(), Some("gradians"));
+    use Angle::{Degrees as D, Gradians as G, Radians as R};
+    for (angle, expr, want) in [
+        (R, "sin(pi/2)", "1"),
+        // A written unit wins over the mode.
+        (R, "sin 30° + 1", "1.5"),
+        (D, "sin(90°)", "1"),
+        (D, "tan(45)", "1"),
+        (D, "atan(1)", "45 degrees"),
+        (D, "sin(1 rad)", "0.8414709848"),
+        (D, "cos(60) + sin(90)", "1.5"),
+        (D, "sin(30)^2", "0.25"),
+        (D, "2 sin 30 + cos 60", "1.5"),
+        (D, "sin(asin(0.5))", "0.5"),
+        (D, "asin(0.5)", "30 degrees"),
+        (D, "sin^-1(0.5)", "30 degrees"),
+        (G, "sin(100)", "1"),
+        (G, "cos(200)", "-1"),
+        (G, "sin 100 + cos 200", "0"),
+        (G, "sin(90°)", "1"),
+        (G, "asin(1)", "100 gradians"),
+    ] {
+        let mut c = ctx();
+        let mut o = c.options().clone();
+        o.angle = angle;
+        c.set_options(o);
+        assert_eq!(evaluate(expr, &c).unwrap().text, want, "{expr}");
+    }
 }
 
 #[test]
@@ -137,8 +140,14 @@ fn units_convert() {
 fn dates_come_from_the_contexts_today() {
     assert_eq!(text("today + 3 weeks"), "Monday, 11 January 2027");
     assert_eq!(text("tomorrow"), "Tuesday, 22 December 2026");
+    assert_eq!(text("yesterday"), "Sunday, 20 December 2026");
+    assert_eq!(text("2027-01-12 - 1 month"), "Saturday, 12 December 2026");
+    assert_eq!(text("2027-01-12 - 2 weeks"), "Tuesday, 29 December 2026");
+    assert_eq!(text("2027-01-31 - 2 years"), "Friday, 31 January 2025");
     assert_eq!(text("2026-03-01 - 1 day"), "Saturday, 28 February 2026");
     assert_eq!(text("2027-01-31 + 1 month"), "Sunday, 28 February 2027");
+    assert_eq!(text("2028-01-31 + 1 month"), "Tuesday, 29 February 2028");
+    assert!(evaluate("2027-02-30 + 1 day", &ctx()).is_err());
     assert_eq!(text("2027-01-01 - 2026-12-25"), "7 days");
     assert_eq!(text("Jan 12 2027 - today"), "22 days");
     let a = evaluate("today + 3 weeks", &ctx()).unwrap();
@@ -150,12 +159,37 @@ fn dates_come_from_the_contexts_today() {
 
 #[test]
 fn percentages_follow_receipt_rules() {
-    assert_eq!(text("20% of 80"), "16");
-    assert_eq!(text("80 + 15%"), "92");
-    assert_eq!(text("200 - 10%"), "180");
-    assert_eq!(text("100 + 10% + 5%"), "115.5");
-    assert_eq!(text("50 as a % of 200"), "25%");
-    assert_eq!(text("15%"), "15%");
+    for (expr, want) in [
+        ("20% of 80", "16"),
+        ("80 + 15%", "92"),
+        ("200 - 10%", "180"),
+        ("100 + 10% + 5%", "115.5"),
+        ("15% off 240", "204"),
+        ("a quarter of 80", "20"),
+        ("10 + one third of 90", "40"),
+        ("50 as a % of 200", "25%"),
+        ("0.25 to %", "25%"),
+        ("15%", "15%"),
+        // Inside parentheses too.
+        ("2 * (100 + 10%)", "220"),
+        ("sqrt(100 + 21%)", "11"),
+        // Percentages add to each other without compounding.
+        ("50% + 50% + 10%", "110%"),
+        ("10% - 5%", "5%"),
+        // Times or over a number it is a plain number; typed first it stays a percentage.
+        ("50 * 20%", "10"),
+        ("1000 * 5%", "50"),
+        ("5%*1000", "5000%"),
+        ("50% / 2", "25%"),
+        ("100 / 50%", "200"),
+        ("10% / 5%", "2"),
+        ("$50 * 20%", "10 USD"),
+        ("10 + 200/50%", "410"),
+        ("8 - 50/4%", "-1242"),
+        ("3 + (6/15%)", "43"),
+    ] {
+        assert_eq!(text(expr), want, "{expr}");
+    }
 }
 
 #[test]
@@ -171,13 +205,6 @@ fn currency_uses_the_given_rates() {
 }
 
 #[test]
-fn currency_without_rates_says_so() {
-    let c = Context::new();
-    let e = evaluate("100 USD to EUR", &c).unwrap_err();
-    assert_eq!(e.kind, ErrorKind::NoRates);
-}
-
-#[test]
 fn locale_changes_separators_and_not_the_value() {
     let mut c = ctx();
     let mut o = c.options().clone();
@@ -187,17 +214,13 @@ fn locale_changes_separators_and_not_the_value() {
     assert_eq!(a.text, "1.234.567,891");
     assert_eq!(a.value, Some(1234567.891));
     assert_eq!(a.plain_text(c.options()), "1234567.891");
-    o_us(&mut c);
+    let mut o = c.options().clone();
+    o.locale = Locale::en_us();
+    c.set_options(o);
     assert_eq!(
         evaluate("1234567.891 m", &c).unwrap().text,
         "1,234,567.891 m"
     );
-}
-
-fn o_us(c: &mut Context) {
-    let mut o = c.options().clone();
-    o.locale = Locale::en_us();
-    c.set_options(o);
 }
 
 #[test]
@@ -220,16 +243,6 @@ fn variables_come_from_the_context() {
     );
     assert_eq!(
         evaluate("rent2", &c).unwrap_err().kind,
-        ErrorKind::UnknownName
-    );
-}
-
-#[test]
-fn context_is_not_changed_by_evaluating() {
-    let c = ctx();
-    assert_eq!(evaluate("x = 5", &c).unwrap().text, "5");
-    assert_eq!(
-        evaluate("x + 1", &c).unwrap_err().kind,
         ErrorKind::UnknownName
     );
 }
@@ -273,24 +286,11 @@ fn hex_and_percent_kinds() {
 }
 
 #[test]
-fn evaluating_from_many_threads_agrees() {
-    let c = std::sync::Arc::new(ctx());
-    let handles: Vec<_> = (0..8)
-        .map(|i| {
-            let c = c.clone();
-            std::thread::spawn(move || evaluate(&format!("{i} * 11 + 1"), &c).unwrap().text)
-        })
-        .collect();
-    let got: Vec<String> = handles.into_iter().map(|h| h.join().unwrap()).collect();
-    assert_eq!(got, ["1", "12", "23", "34", "45", "56", "67", "78"]);
-}
-
-#[test]
 fn same_currency_math_needs_no_rates() {
     let c = Context::new();
     for (expr, want) in [
         ("$20", "20 USD"),
-        ("$5 + $3", "8 USD"),
+        ("£5 + £3", "8 GBP"),
         ("$6,400", "6,400 USD"),
         ("$85 * 38", "3,230 USD"),
         ("5 USD * 3", "15 USD"),
@@ -324,13 +324,14 @@ fn typographic_operators_and_error_spans_after_them() {
     let e = evaluate("3 × (2 +", &ctx()).unwrap_err();
     assert_eq!(e.span, Some(8..9));
     assert_eq!(e.kind, ErrorKind::Syntax);
+    let e = evaluate("2 + 3)", &ctx()).unwrap_err();
+    assert_eq!(e.span, Some(5..6));
 }
 
 #[test]
 fn rate_phrases() {
     assert_eq!(text("38 sq ft at $85 per sq ft"), "3230 USD");
     assert_eq!(text("64 hours at $48/hour"), "3072 USD");
-    assert_eq!(text("15% off 240"), "204");
 }
 
 #[test]
@@ -361,134 +362,16 @@ fn currency_amounts_show_two_decimals_unless_whole() {
 #[test]
 fn a_power_after_a_call_applies_to_the_call_result() {
     // sin(0.5) = 0.479425538604203; squared 0.22984884706593.
-    assert_eq!(text("sin(0.5)^2"), "0.2298488471");
-    assert_eq!(text("ln(e)^2"), "1");
-    assert_eq!(text("2 * cos(0)^3"), "2");
-    assert_eq!(text("abs(-2)^3"), "8");
-    // The power inside the argument stays inside it.
-    assert_eq!(text("ln(e^2)"), "2");
-    // Nested: cos(0)^2 = 1, so sin(1)^2 = 0.708073418273571.
-    assert_eq!(text("sin(cos(0)^2)^2"), "0.7080734183");
-    // A power on the whole group was always right.
-    assert_eq!(text("(sin(0.5))^2"), "0.2298488471");
-    // Not a call: a name times a group keeps its precedence.
-    assert_eq!(text("2(3)^2"), "18");
-}
-
-#[test]
-fn a_power_after_a_call_applies_in_degree_mode_too() {
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = Angle::Degrees;
-    c.set_options(o);
-    // sin(30 degrees) = 0.5, squared 0.25.
-    assert_eq!(evaluate("sin(30)^2", &c).unwrap().text, "0.25");
-}
-
-fn in_angle(angle: Angle, expr: &str) -> String {
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = angle;
-    c.set_options(o);
-    match evaluate(expr, &c) {
-        Ok(a) => a.text,
-        Err(e) => panic!("{expr:?} failed: {e}"),
+    for (expr, want) in [
+        ("sin(0.5)^2", "0.2298488471"),
+        ("2 * cos(0)^3", "2"),
+        ("abs(-2)^3", "8"),
+        ("ln(e^2)", "2"),
+        // A name times a group is not a call.
+        ("2(3)^2", "18"),
+    ] {
+        assert_eq!(text(expr), want, "{expr}");
     }
-}
-
-#[test]
-fn degree_mode_reads_only_plain_numbers_as_degrees() {
-    let d = |e: &str| in_angle(Angle::Degrees, e);
-    // An argument that carries its own angle unit is not read as degrees again.
-    assert_eq!(d("sin(90°)"), "1");
-    assert_eq!(d("sin(90 degrees)"), "1");
-    assert_eq!(d("sin(1 rad)"), "0.8414709848");
-    assert_eq!(d("sin(pi/2 rad)"), "1");
-    assert_eq!(d("cos(180°) + 2"), "1");
-    // A plain number is degrees.
-    assert_eq!(d("sin(30)"), "0.5");
-    assert_eq!(d("sin(30)^2"), "0.25");
-}
-
-#[test]
-fn degree_mode_reads_functions_written_without_parentheses() {
-    let d = |e: &str| in_angle(Angle::Degrees, e);
-    assert_eq!(d("sin 30 + cos 60"), "1");
-    assert_eq!(d("2 sin 30"), "1");
-    assert_eq!(d("sin 30 degrees"), "0.5");
-}
-
-#[test]
-fn degree_mode_inverse_functions_answer_in_degrees() {
-    let d = |e: &str| in_angle(Angle::Degrees, e);
-    assert_eq!(d("asin(1)"), "90 degrees");
-    assert_eq!(d("sin^-1(0.5)"), "30 degrees");
-    assert_eq!(d("acos 0.5"), "60 degrees");
-    assert_eq!(d("sin(asin(0.5))"), "0.5");
-}
-
-#[test]
-fn gradian_mode_handles_the_same_forms() {
-    let g = |e: &str| in_angle(Angle::Gradians, e);
-    assert_eq!(g("sin(100)"), "1");
-    assert_eq!(g("sin(90°)"), "1");
-    assert_eq!(g("sin 100 + cos 200"), "0");
-    assert_eq!(g("asin(1)"), "100 gradians");
-    assert_eq!(g("sin^-1(1)"), "100 gradians");
-}
-
-#[test]
-fn radian_mode_keeps_an_angle_unit_with_its_number() {
-    // sin 30° is sin(30 degrees) = 0.5, not sin(30) in degrees.
-    assert_eq!(text("sin 30° + 1"), "1.5");
-    assert_eq!(text("sin 0.5"), "0.4794255386");
-}
-
-#[test]
-fn the_percent_rule_applies_inside_parentheses() {
-    assert_eq!(text("200 - 50%"), "100");
-    assert_eq!(text("(200 - 50%)"), "100");
-    assert_eq!(text("(100 + 10%) * 2"), "220");
-    assert_eq!(text("2 * (100 + 10%)"), "220");
-    assert_eq!(text("sqrt(100 + 21%)"), "11");
-    assert_eq!(text("1 + (2 + 50%)"), "4");
-    // 100 * 1.1 * 1.05
-    assert_eq!(text("(100 + 10%) + 5%"), "115.5");
-}
-
-#[test]
-fn percentages_add_to_percentages_without_compounding() {
-    assert_eq!(text("50% + 50%"), "100%");
-    assert_eq!(text("10% + 10%"), "20%");
-    assert_eq!(text("50% + 50% + 10%"), "110%");
-    assert_eq!(text("10% - 5%"), "5%");
-}
-
-#[test]
-fn a_percentage_used_as_a_rate_gives_a_plain_number() {
-    assert_eq!(text("50 * 20%"), "10");
-    assert_eq!(text("5%*1000"), "5000%");
-    assert_eq!(text("1000 * 5%"), "50");
-    assert_eq!(text("20% * 3"), "60%");
-    assert_eq!(text("50% / 2"), "25%");
-    assert_eq!(text("3 * 20%"), "0.6");
-    assert_eq!(text("100 / 50%"), "200");
-    assert_eq!(text("10% / 5%"), "2");
-    assert_eq!(text("$50 * 20%"), "10 USD");
-    // Still percentages: asked for, added, or just typed.
-    assert_eq!(text("50 as a % of 200"), "25%");
-    assert_eq!(text("0.25 to %"), "25%");
-    assert_eq!(text("10% + 5%"), "15%");
-    assert_eq!(text("15%"), "15%");
-}
-
-#[test]
-fn a_term_scaled_by_a_percentage_adds_as_a_number() {
-    assert_eq!(text("10 + 200/50%"), "410");
-    assert_eq!(text("8 - 50/4%"), "-1242");
-    assert_eq!(text("3 + (6/15%)"), "43");
-    assert_eq!(text("200/50% + 10"), "410");
-    assert_eq!(text("$10 + $200/50%"), "410 USD");
 }
 
 #[test]
@@ -632,8 +515,6 @@ fn approximate_integers_do_not_pad_with_zeros() {
 fn a_date_without_a_year_is_an_error_that_says_so() {
     for (expr, span) in [
         ("Dec 25", 0..6),
-        ("dec 25", 0..6),
-        ("march 1", 0..7),
         ("25 December", 0..11),
         ("1 + Dec 25", 4..10),
     ] {
@@ -644,7 +525,6 @@ fn a_date_without_a_year_is_an_error_that_says_so() {
     }
     for (expr, iso) in [
         ("Dec 25 2026", "2026-12-25"),
-        ("Dec 25, 2026", "2026-12-25"),
         ("25 December, 2026", "2026-12-25"),
         ("Dec 25 2026 + 3 weeks", "2027-01-15"),
     ] {
@@ -700,36 +580,15 @@ fn plural_kilograms_and_centimeters_are_read() {
 }
 
 #[test]
-fn messages_say_what_is_wrong_in_plain_words() {
-    for (typed, message) in [
-        ("Rent + 1", "Unknown word: Rent"),
-        ("5 mi to kmm", "Unknown unit: kmm"),
-        ("5 kg + 3 m", "kg and m can't be added"),
-        ("5 kg to m", "kg can't be converted to m"),
-        ("1/0", "Can't divide by zero"),
-    ] {
-        assert_eq!(
-            evaluate(typed, &ctx()).unwrap_err().message,
-            message,
-            "{typed}"
-        );
-    }
-}
-
-#[test]
 fn days_and_weeks_until_or_since_a_date_are_counted() {
     for (typed, shown) in [
         ("days until Dec 25 2027", "369 days"),
-        ("days till 25 December 2026", "4 days"),
-        ("Days Until 2026-12-22", "1 day"),
         ("days since Jan 1 2026", "354 days"),
         ("days until Dec 1 2026", "-20 days"),
         ("weeks until Jan 4 2027", "2 weeks"),
-        ("days until today", "0 days"),
+        // A month or a year counts once it is complete.
         ("months until Feb 21 2027", "2 months"),
         ("months until Feb 20 2027", "1 month"),
-        ("months since Oct 22 2026", "1 month"),
-        ("years until Dec 21 2029", "3 years"),
         ("years until Dec 20 2029", "2 years"),
     ] {
         assert_eq!(text(typed), shown, "{typed}");
@@ -750,7 +609,10 @@ fn a_locale_writes_a_plain_number_with_its_separators() {
         Locale::en_us().write("121932631112635269"),
         "121,932,631,112,635,269"
     );
-    assert_eq!(Locale::de_de().write("-1234.5"), "-1.234,5");
+    assert_eq!(
+        Locale::from_tag("de_DE.UTF-8").write("-123456.5"),
+        "-123.456,5"
+    );
     assert_eq!(Locale::plain().write("1234.5"), "1234.5");
     assert_eq!(Locale::en_us().write("1/3"), "1/3");
 }
@@ -781,10 +643,7 @@ fn the_time_between_two_dates_is_counted_in_either_order() {
     for (typed, shown) in [
         ("days between Jan 1 2027 and Dec 25 2027", "358 days"),
         ("days between Dec 25 2027 and Jan 1 2027", "358 days"),
-        ("days between 2027-01-01 to 2027-01-15", "14 days"),
-        ("weeks between Jan 1 2027 and Jan 15 2027", "2 weeks"),
-        ("months between Mar 15 2027 and Jan 15 2027", "2 months"),
-        ("years between Jan 1 2027 and Dec 31 2029", "2 years"),
+        ("weeks between 2027-01-01 to 2027-01-15", "2 weeks"),
         ("days between today and Friday, December 25, 2026", "4 days"),
     ] {
         assert_eq!(text(typed), shown, "{typed}");

@@ -99,27 +99,6 @@ fn shifts_drop_bits_and_a_signed_right_shift_keeps_the_sign() {
 }
 
 #[test]
-fn rotation_by_zero_and_by_the_width_changes_nothing() {
-    for (word, value) in [
-        (U8(), 0xA5u64),
-        (U16(), 0xBEEF),
-        (U32(), 0xDEAD_BEEF),
-        (U64(), 0x0123_4567_89AB_CDEF),
-    ] {
-        let width = word.size.bits();
-        for op in ["rol", "ror"] {
-            for n in [0, width, 2 * width] {
-                assert_eq!(
-                    dec(&format!("{value} {op} {n}"), word),
-                    value,
-                    "{op} {n} at {width}"
-                );
-            }
-        }
-    }
-}
-
-#[test]
 fn rotation_carries_the_end_bit_around() {
     assert_eq!(dec("0x81 rol 1", U8()), 0x03);
     assert_eq!(dec("0x81 ror 1", U8()), 0xC0);
@@ -128,6 +107,8 @@ fn rotation_carries_the_end_bit_around() {
     assert_eq!(dec("1 ror 1", U64()), 1 << 63);
     // A count past the width goes around again.
     assert_eq!(dec("0x81 rol 9", U8()), 0x03);
+    assert_eq!(dec("0xDEADBEEF ror 32", U32()), 0xDEAD_BEEF);
+    assert_eq!(dec("0xA5 rol 0", U8()), 0xA5);
     // Signed words rotate the same bits.
     assert_eq!(dec("0x81 ror 1", I8()), 0xC0);
 }
@@ -176,14 +157,20 @@ fn ans_stands_for_the_value_given() {
 
 #[test]
 fn unfinished_and_unreadable_text_is_an_error() {
-    assert_eq!(fails("", U8()), ErrorKind::NotMath);
-    assert_eq!(fails("1 +", U8()), ErrorKind::Syntax);
-    assert_eq!(fails("(1 + 2", U8()), ErrorKind::Syntax);
-    assert_eq!(fails("1 2", U8()), ErrorKind::Syntax);
-    assert_eq!(fails("2 ^ 3", U8()), ErrorKind::Syntax);
-    assert_eq!(fails("1.5 + 1", U8()), ErrorKind::Syntax);
-    assert_eq!(fails("rent + 1", U8()), ErrorKind::UnknownName);
-    assert_eq!(fails(&"(".repeat(5000), U8()), ErrorKind::Syntax);
+    use ErrorKind::{NotMath, Syntax, UnknownName};
+    let deep = "(".repeat(5000);
+    for (text, kind) in [
+        ("", NotMath),
+        ("1 +", Syntax),
+        ("(1 + 2", Syntax),
+        ("1 2", Syntax),
+        ("2 ^ 3", Syntax),
+        ("1.5 + 1", Syntax),
+        ("rent + 1", UnknownName),
+        (deep.as_str(), Syntax),
+    ] {
+        assert_eq!(fails(text, U8()), kind, "{text:.20}");
+    }
 }
 
 #[test]

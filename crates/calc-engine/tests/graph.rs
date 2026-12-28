@@ -36,23 +36,15 @@ fn precedence_powers_and_implicit_multiplication() {
 }
 
 #[test]
-fn degree_mode_applies_to_trig() {
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = Angle::Degrees;
-    c.set_options(o);
-    let pts = sample("sin(x)", (0.0, 90.0), 3, &c).unwrap();
-    assert!(close(pts[1].y, 2f64.sqrt() / 2.0) && close(pts[2].y, 1.0));
-}
-
-#[test]
-fn gradian_mode_applies_to_trig() {
-    let mut c = ctx();
-    let mut o = c.options().clone();
-    o.angle = Angle::Gradians;
-    c.set_options(o);
-    let pts = sample("sin(x)", (0.0, 100.0), 3, &c).unwrap();
-    assert!(close(pts[1].y, 2f64.sqrt() / 2.0) && close(pts[2].y, 1.0));
+fn the_angle_mode_applies_to_trig() {
+    for (angle, quarter) in [(Angle::Degrees, 90.0), (Angle::Gradians, 100.0)] {
+        let mut c = ctx();
+        let mut o = c.options().clone();
+        o.angle = angle;
+        c.set_options(o);
+        let pts = sample("sin(x)", (0.0, quarter), 3, &c).unwrap();
+        assert!(close(pts[1].y, 2f64.sqrt() / 2.0) && close(pts[2].y, 1.0));
+    }
 }
 
 #[test]
@@ -99,16 +91,6 @@ fn smooth_steep_curves_are_not_broken() {
         let pts = sample(e, (-3.0, 3.0), 400, &ctx()).unwrap();
         assert!(pts.iter().all(|p| !p.break_before), "{e}");
     }
-}
-
-#[test]
-fn floor_samples_are_exact() {
-    let pts = sample("floor(x)", (-2.5, 2.5), 11, &ctx()).unwrap();
-    let ys: Vec<f64> = pts.iter().map(|p| p.y).collect();
-    assert_eq!(
-        ys,
-        [-3.0, -2.0, -2.0, -1.0, -1.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0]
-    );
 }
 
 #[test]

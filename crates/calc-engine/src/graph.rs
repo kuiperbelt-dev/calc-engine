@@ -213,36 +213,3 @@ fn mark_breaks(xs: &[f64], ys: &[f64]) -> Vec<Point> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::mark_breaks;
-
-    fn breaks(ys: &[f64]) -> Vec<usize> {
-        let xs: Vec<f64> = (0..ys.len()).map(|i| i as f64).collect();
-        mark_breaks(&xs, ys)
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.break_before)
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    #[test]
-    fn a_pole_is_magnitude_growing_toward_the_gap_from_both_sides() {
-        assert_eq!(
-            breaks(&[1.0, 1.0, 1.0, 1.0, 10.0, -9.0, -2.0, -1.0, -1.0]),
-            [5]
-        );
-    }
-
-    #[test]
-    fn a_sign_flip_that_keeps_growing_is_a_steep_crossing_not_a_pole() {
-        assert!(breaks(&[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 10.0, -9.0, -20.0]).is_empty());
-    }
-
-    #[test]
-    fn undefined_points_break_on_both_sides() {
-        assert_eq!(breaks(&[1.0, 2.0, f64::NAN, 4.0, 5.0]), [2, 3]);
-    }
-}

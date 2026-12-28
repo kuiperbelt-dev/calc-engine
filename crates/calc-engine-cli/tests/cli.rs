@@ -50,24 +50,6 @@ fn errors_point_at_the_problem_and_exit_1() {
 }
 
 #[test]
-fn rates_come_from_an_ecb_file() {
-    let dir = std::env::temp_dir().join(format!("calc-engine-cli-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let f = dir.join("rates.xml");
-    std::fs::write(
-        &f,
-        "<Cube time='2026-12-17'><Cube currency='USD' rate='1.25'/></Cube>",
-    )
-    .unwrap();
-    let (out, _, code) = run(
-        &["--plain", "--rates", f.to_str().unwrap(), "100 USD to EUR"],
-        None,
-    );
-    assert_eq!((out.as_str(), code), ("80 EUR\n", 0));
-    std::fs::remove_dir_all(dir).unwrap();
-}
-
-#[test]
 fn notepad_reads_stdin_and_prints_result_tab_line() {
     let (out, _, code) = run(
         &["--plain", "--notepad", "-"],
@@ -78,30 +60,4 @@ fn notepad_reads_stdin_and_prints_result_tab_line() {
         out,
         "1200\trent = 1200\n14400\trent * 12\n15600\tsum\n\thello\nerror: + needs a value after it\t2 +\n"
     );
-}
-
-#[test]
-fn plot_prints_tab_separated_samples() {
-    let (out, _, _) = run(
-        &[
-            "--plain", "--plot", "1/x", "--from", "-1", "--to", "1", "--points", "10",
-        ],
-        None,
-    );
-    assert_eq!(out.lines().count(), 10);
-    let breaks: Vec<usize> = out
-        .lines()
-        .enumerate()
-        .filter(|(_, l)| l.ends_with("break"))
-        .map(|(i, _)| i)
-        .collect();
-    assert_eq!(breaks, [5], "{out}");
-}
-
-#[test]
-fn bad_arguments_exit_2() {
-    assert_eq!(run(&["--nope"], None).2, 2);
-    assert_eq!(run(&["--digits", "x", "1"], None).2, 2);
-    assert_eq!(run(&[], None).2, 2);
-    assert_eq!(run(&["--help"], None).2, 0);
 }

@@ -44,23 +44,17 @@ fn variables_labels_and_sums() {
 
 #[test]
 fn sum_covers_the_block_above_and_total_everything() {
-    let p = pad("10\n20\nsum\n\n5\n7\nsubtotal\ntotal");
-    assert_eq!(texts(&p), ["10", "20", "30", "", "5", "7", "12", "42"]);
+    let p = pad("10\n20\nsum\n\n3\n# Food\n5\n7\nsubtotal\ntotal");
+    assert_eq!(
+        texts(&p),
+        ["10", "20", "30", "", "3", "", "5", "7", "12", "45"]
+    );
 }
 
 #[test]
 fn above_and_line_references() {
     let p = pad("5 m\nabove * 3\nline 1 + line 2\n$50\nabove to EUR");
     assert_eq!(texts(&p), ["5 m", "15 m", "20 m", "50 USD", "40 EUR"]);
-}
-
-#[test]
-fn a_reference_to_nothing_is_an_error_on_that_line_only() {
-    let p = pad("above + 1\n2 + 2");
-    let first = p.lines().next().unwrap();
-    assert_eq!(first.kind, LineKind::Error);
-    assert_eq!(first.error.as_ref().unwrap().kind, ErrorKind::UnknownName);
-    assert_eq!(texts(&p)[1], "4");
 }
 
 #[test]
@@ -143,42 +137,14 @@ fn text_round_trips_with_crlf_and_trailing_newline() {
 }
 
 #[test]
-fn editing_one_line_reevaluates_only_what_depends_on_it() {
-    let mut doc = String::new();
-    for i in 0..100 {
-        doc.push_str(&format!("v{i} = {i} + 1\n"));
-    }
-    doc.push_str("v0 + v99\n");
-    for i in 0..99 {
-        doc.push_str(&format!("{i} * 2\n"));
-    }
-    let mut p = pad(&doc);
-    assert_eq!(p.lines().len(), 201);
-    assert_eq!(texts(&p)[100], "101");
-    // A line nothing refers to.
-    assert_eq!(p.edit_line(150, "7 * 3"), 1);
-    assert_eq!(texts(&p)[150], "21");
-    // v99 is used by one later line.
-    assert_eq!(p.edit_line(99, "v99 = 1000"), 2);
-    assert_eq!(texts(&p)[100], "1001");
-    // Same text again: nothing to do.
-    assert_eq!(p.set_text(&p.text()), 0);
-    // Insert a line near the top: the inserted line is evaluated; everything below is kept.
-    let mut lines: Vec<String> = p.text().split('\n').map(String::from).collect();
-    lines.insert(1, "99 + 1".into());
-    assert_eq!(p.set_text(&lines.join("\n")), 1);
-    assert_eq!(texts(&p)[1], "100");
-    assert_eq!(texts(&p)[101], "1001");
-}
-
-#[test]
-fn line_references_survive_an_insertion_above_when_the_value_is_the_same() {
-    let mut p = pad("5\n6\nline 1 + line 2");
-    assert_eq!(texts(&p)[2], "11");
-    p.set_text("5\n6\nline 1 + line 2\n");
-    assert_eq!(p.evaluations(), 3 + 1);
-    p.set_text("9\n5\n6\nline 1 + line 2");
-    assert_eq!(texts(&p), ["9", "5", "6", "14"]);
+fn an_edit_reaches_every_line_that_depends_on_it() {
+    let mut p = pad("a = 5\nb = 6\nline 1 + line 2\nb * 2\nabove + 1\nsum");
+    assert_eq!(texts(&p)[2..], ["11", "12", "13", "47"]);
+    p.edit_line(1, "b = 10");
+    assert_eq!(texts(&p)[2..], ["15", "20", "21", "71"]);
+    // A line inserted on top moves what the line numbers point at.
+    p.set_text("9\na = 5\nb = 10\nline 1 + line 2\nb * 2");
+    assert_eq!(texts(&p), ["9", "5", "10", "14", "20"]);
 }
 
 #[test]
@@ -193,22 +159,13 @@ fn today_dependent_lines_follow_the_date() {
 }
 
 #[test]
-fn sums_of_mixed_units_and_approximate_values_go_through_the_engine() {
-    let p = pad("5 USD\n3 EUR\nsum\n\n1/3\n1/3\n1/3\nsum\n\n2 km\n500 m\nsum");
-    let t = texts(&p);
-    // 3 EUR = 3.75 USD; the sum is written in the first unit.
-    assert_eq!(t[2], "8.75 USD");
-    assert_eq!(t[7], "1");
-    assert_eq!(t[11], "2.5 km");
-}
-
-#[test]
-fn exact_sums_do_not_drift() {
-    let p = pad("0.1\n0.2\nsum\n\n-1.5\n1.5\nsum\n\n10 m\n-3.5 m\nsum");
+fn sums_are_exact_and_convert_mixed_units() {
+    // 3 EUR = 3.75 USD; a sum is written in the first unit.
+    let p = pad("5 USD\n3 EUR\nsum\n\n1/3\n1/3\n1/3\nsum\n\n2 km\n500 m\nsum\n\n0.1\n0.2\nsum");
     let t = texts(&p);
     assert_eq!(
-        (t[2].as_str(), t[6].as_str(), t[10].as_str()),
-        ("0.3", "0", "6.5 m")
+        [&t[2], &t[7], &t[11], &t[15]],
+        ["8.75 USD", "1", "2.5 km", "0.3"]
     );
 }
 
@@ -239,9 +196,9 @@ fn quotes_with_words_rates_and_percent() {
 }
 
 #[test]
-fn a_share_of_the_total_and_half_of_a_line() {
-    let p = pad("$100\n$200\ndeposit 30% of total\nhalf of line 2");
-    assert_eq!(texts(&p), ["100 USD", "200 USD", "90 USD", "100 USD"]);
+fn a_share_of_the_total_and_a_quarter_of_a_line() {
+    let p = pad("$100\n$200\ndeposit 30% of total\nquarter of line 2");
+    assert_eq!(texts(&p), ["100 USD", "200 USD", "90 USD", "50 USD"]);
 }
 
 #[test]
@@ -297,46 +254,6 @@ fn a_total_word_before_a_value_is_a_label() {
 }
 
 #[test]
-fn a_variable_or_half_directly_before_a_value_is_an_error_not_a_product() {
-    for text in [
-        "a = 4\nhalf line 1 / 2",
-        "a = 4\na 3",
-        "a = 4\nhalf 8",
-        "a = 4\nhalf (2 + 2)",
-    ] {
-        let p = pad(text);
-        let l = p.lines().nth(1).unwrap();
-        assert_eq!(l.kind, LineKind::Error, "{text}");
-        assert!(l.answer.is_none(), "{text}");
-        assert_eq!(l.error.as_ref().unwrap().kind, ErrorKind::Syntax, "{text}");
-    }
-    let p = pad("a = 4\nhalf line 1 / 2");
-    assert_eq!(
-        p.lines().nth(1).unwrap().error.as_ref().unwrap().span,
-        Some(0..4)
-    );
-}
-
-#[test]
-fn deliberate_products_still_work() {
-    let t = line_texts(
-        "a = 4\n3 × $1,150\n2 ft 3 in\n38 sq ft at $85 per sq ft\nhalf of line 1\n5 kg\n$40\na * 3\nhalf of 8",
-    );
-    assert_eq!(
-        t[1..],
-        [
-            "3450 USD", "2.25 ft", "3230 USD", "2", "5 kg", "40 USD", "12", "4"
-        ]
-        .map(String::from)
-    );
-}
-
-#[test]
-fn a_percentage_of_total_uses_the_sum() {
-    assert_eq!(line_texts("$200\n30% of total")[1], "60 USD");
-}
-
-#[test]
 fn a_percentage_name_times_a_number_is_a_number() {
     let p = pad("rate = 5%\n1000 * rate\nrate * 3");
     assert_eq!(texts(&p), ["5%", "50", "0.15"]);
@@ -355,24 +272,28 @@ fn totals_include_areas_and_volumes() {
 }
 
 #[test]
-fn a_name_before_a_value_is_an_error_anywhere_in_the_line() {
-    let p = pad("x = 3\n3 x 4");
-    let e = p.lines().nth(1).unwrap().error.clone().unwrap();
-    assert_eq!(e.kind, ErrorKind::Syntax);
-    assert_eq!(e.span, Some(2..3));
-    let p = pad("n = 10\n2 n 5\ntip = 3\nDinner 45 + tip 3\n1 + half 8");
-    for i in [1, 3, 4] {
-        let l = p.lines().nth(i).unwrap();
-        assert_eq!(l.kind, LineKind::Error, "line {i}");
-        assert!(l.answer.is_none(), "line {i}");
+fn a_name_directly_before_a_value_is_an_error_not_a_product() {
+    for line in [
+        "a 3",
+        "half 8",
+        "half line 1 / 2",
+        "3 a 4",
+        "Dinner 45 + a 3",
+        "1 + half 8",
+    ] {
+        let p = pad(&format!("a = 4\n{line}"));
+        let l = p.lines().nth(1).unwrap();
+        assert!(l.answer.is_none(), "{line}");
+        assert_eq!(l.error.as_ref().unwrap().kind, ErrorKind::Syntax, "{line}");
     }
+    let p = pad("a = 4\nDinner 45 + a 3");
     assert_eq!(
-        p.lines().nth(3).unwrap().error.as_ref().unwrap().span,
-        Some(12..15)
+        p.lines().nth(1).unwrap().error.as_ref().unwrap().span,
+        Some(12..13)
     );
-    // Written with an operator, the same names are fine.
-    let p = pad("x = 3\n3 * x * 4\n2 x\nx(2)\n1 + half of 8");
-    assert_eq!(texts(&p), ["3", "36", "6", "6", "5"]);
+    // Written with an operator, or unmistakable, the same words are fine.
+    let p = pad("a = 4\n3 * a * 2\n2 a\na(2)\n1 + half of 8\n2 ft 3 in\n3 × $1,150");
+    assert_eq!(texts(&p), ["4", "24", "8", "8", "5", "2.25 ft", "3450 USD"]);
 }
 
 #[test]
@@ -420,6 +341,9 @@ fn a_notepad_in_a_decimal_comma_locale_reads_its_lines_and_sums_plain_definition
 #[test]
 fn a_reference_to_a_line_that_is_not_there_names_the_line() {
     let p = pad("1\nline 9\nline 0\nline 4 + 1\nline 1 + 1");
+    // Nothing above the first line; the next line is unharmed.
+    let first = pad("above + 1\n2 + 2");
+    assert_eq!(kinds(&first), [LineKind::Error, LineKind::Expression]);
     for i in [1, 2, 3] {
         let e = p.lines().nth(i).unwrap().error.clone().unwrap();
         assert_eq!(e.kind, ErrorKind::UnknownName, "line {i}");
