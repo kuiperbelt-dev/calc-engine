@@ -3,6 +3,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::answer::CURRENCY_CODES;
+use crate::normalize::{CURRENCY_SYMBOLS, CURRENCY_WORDS};
+
 /// Units of each currency per 1 EUR, and the date they are for.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rates {
@@ -62,6 +65,59 @@ impl Rates {
     pub(crate) fn per_eur(&self, code: &str) -> Option<f64> {
         self.per_eur.get(&code.to_ascii_uppercase()).copied()
     }
+}
+
+/// Names that mean money only beside another currency: a pound is a weight too.
+const PAIR_WORDS: [(&str, &str); 9] = [
+    ("dollar", "USD"),
+    ("dollars", "USD"),
+    ("euro", "EUR"),
+    ("euros", "EUR"),
+    ("pound", "GBP"),
+    ("pounds", "GBP"),
+    ("franc", "CHF"),
+    ("francs", "CHF"),
+    ("yuan", "CNY"),
+];
+
+/// Two currencies without an amount, or with the amount 1, as their codes: `usd to eur`, `usd/eur`, `$ in €`,
+/// `1 yen to dollars`. [`evaluate`](crate::evaluate) answers them with the exchange rate.
+pub fn rate_pair(text: &str) -> Option<(&'static str, &'static str)> {
+    let text = text.trim();
+    let text = text
+        .strip_prefix("1 ")
+        .or_else(|| text.strip_prefix("(1) "))
+        .unwrap_or(text);
+    let spaced = text.replace('/', " ");
+    let mut words = spaced.split_whitespace();
+    let from = currency(words.next()?)?;
+    let mut next = words.next()?;
+    if ["to", "in", "as"]
+        .iter()
+        .any(|c| next.eq_ignore_ascii_case(c))
+    {
+        next = words.next()?;
+    }
+    let to = currency(next)?;
+    words.next().is_none().then_some((from, to))
+}
+
+/// The code of a currency given by its code, symbol or name.
+fn currency(word: &str) -> Option<&'static str> {
+    let code = CURRENCY_CODES
+        .iter()
+        .copied()
+        .find(|c| c.eq_ignore_ascii_case(word));
+    let name = || {
+        let mut names = CURRENCY_WORDS.iter().chain(&PAIR_WORDS);
+        names.find(|(n, _)| n.eq_ignore_ascii_case(word))
+    };
+    let symbol = || {
+        let mut symbols = CURRENCY_SYMBOLS.iter();
+        symbols.find(|(s, _)| word.strip_prefix(*s) == Some(""))
+    };
+    code.or_else(|| name().map(|(_, c)| *c))
+        .or_else(|| symbol().map(|(_, c)| *c))
 }
 
 /// The quoted value following `key` (key='v' or key="v").

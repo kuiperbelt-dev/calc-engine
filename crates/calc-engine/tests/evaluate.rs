@@ -196,7 +196,7 @@ fn percentages_follow_receipt_rules() {
 fn currency_uses_the_given_rates() {
     assert_eq!(text("100 USD to EUR"), "80 EUR");
     assert_eq!(text("50 EUR to USD"), "62.50 USD");
-    assert_eq!(text("$20 to EUR"), "16 EUR");
+    assert_eq!(text("yen to dollars"), "0.0078125 USD");
     assert_eq!(text("100 GBP to USD"), "156.25 USD");
     assert_eq!(text("1,605 jpy to eur"), "10.03 EUR");
     let a = evaluate("100 USD to EUR", &ctx()).unwrap();

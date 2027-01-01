@@ -30,7 +30,7 @@ pub use graph::{Point, sample};
 pub use notepad::{LineKind, LineResult, Notepad};
 pub use options::{Angle, Locale, Notation, Options};
 pub use programmer::{Base, Word, WordSize, evaluate_int, prefixed, rebase};
-pub use rates::Rates;
+pub use rates::{Rates, rate_pair};
 
 /// Runs the README's example with the tests.
 #[cfg(doctest)]

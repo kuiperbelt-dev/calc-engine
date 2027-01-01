@@ -1,5 +1,11 @@
 # calc-engine changelog
 
+## 0.1.5 (2027-01-01)
+
+- Two currencies without an amount give the exchange rate for 1, with five digits: `usd to eur`, `usd eur`, `usd/eur`,
+  `$ to €`, `pounds to dollars`. `1 yen to usd` is 0.0066973 USD, not 0.01.
+- `rate_pair` tells a program whether a text asks for a rate.
+
 ## 0.1.4 (2026-12-28)
 
 - `a quarter of 80` is 20. The "a" was read as amperes; "one third of" works too.

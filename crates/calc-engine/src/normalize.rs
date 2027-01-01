@@ -232,12 +232,12 @@ pub(crate) fn check_dates_have_years(
     Ok(())
 }
 
-const CURRENCY_SYMBOLS: [(char, &str); 4] =
+pub(crate) const CURRENCY_SYMBOLS: [(char, &str); 4] =
     [('$', "USD"), ('€', "EUR"), ('£', "GBP"), ('¥', "JPY")];
 const CODES: [&str; 12] = [
     "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "INR", "DKK", "SEK", "NOK",
 ];
-const CURRENCY_WORDS: [(&str, &str); 6] = [
+pub(crate) const CURRENCY_WORDS: [(&str, &str); 6] = [
     ("yen", "JPY"),
     ("krone", "DKK"),
     ("kroner", "DKK"),

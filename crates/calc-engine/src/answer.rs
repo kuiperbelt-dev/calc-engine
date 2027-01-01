@@ -40,6 +40,8 @@ pub struct Answer {
     pub(crate) number: String,
     /// Text that fend-core reads back as the same value, for variables and line references.
     pub(crate) definition: String,
+    /// An exchange rate, written with its own digits instead of an amount's two decimals.
+    pub(crate) rate: bool,
 }
 
 impl Answer {
@@ -47,6 +49,7 @@ impl Answer {
     /// Scripts and the clipboard use this form.
     pub fn plain_text(&self, options: &Options) -> String {
         match Decimal::parse(&self.number) {
+            Some(d) if self.rate => with_unit(rate_text(&d), &self.unit),
             Some(d) if matches!(self.kind, Kind::Number | Kind::Quantity) => {
                 let n = number_text(&d, !self.approximate, &self.unit, options);
                 with_unit(n, &self.unit)
@@ -56,8 +59,29 @@ impl Answer {
     }
 }
 
+/// Significant digits of an exchange rate.
+const RATE_DIGITS: usize = 5;
+
+fn rate_text(d: &Decimal) -> String {
+    d.round_sig(RATE_DIGITS).plain()
+}
+
+/// What one of a currency is in `to`.
+pub(crate) fn from_rate(rate: f64, to: &str, date: &str, options: &Options) -> Answer {
+    let answer = from_fend(&format!("{rate} {to}"), options, Some(date.to_string()));
+    let Some(d) = Decimal::parse(&answer.number) else {
+        return answer;
+    };
+    let text = with_unit(localize(&rate_text(&d), &options.locale), &answer.unit);
+    Answer {
+        text,
+        rate: true,
+        ..answer
+    }
+}
+
 /// Codes fend-core reads as currencies: the ECB set plus the symbols this crate maps.
-const CURRENCY_CODES: [&str; 33] = [
+pub(crate) const CURRENCY_CODES: [&str; 33] = [
     "AUD", "BGN", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "EUR", "GBP", "HKD", "HUF", "IDR",
     "ILS", "INR", "ISK", "JPY", "KRW", "MXN", "MYR", "NOK", "NZD", "PHP", "PLN", "RON", "SEK",
     "SGD", "THB", "TRY", "USD", "ZAR", "RUB", "AED",
@@ -198,6 +222,7 @@ pub(crate) fn from_fend(raw: &str, options: &Options, rates_date: Option<String>
         rates_date: rates_date.clone(),
         number: String::new(),
         definition: text.to_string(),
+        rate: false,
     };
     if let Some(date) = Date::parse_long(body).filter(|_| body.contains(',')) {
         return Answer {
@@ -259,5 +284,6 @@ pub(crate) fn from_fend(raw: &str, options: &Options, rates_date: Option<String>
         rates_date,
         number: decimal.plain(),
         definition: with_unit(decimal.plain(), &unit),
+        rate: false,
     }
 }

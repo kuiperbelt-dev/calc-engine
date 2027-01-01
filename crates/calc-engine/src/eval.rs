@@ -3,14 +3,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crate::answer::{Answer, Kind, from_fend};
+use crate::answer::{Answer, Kind, from_fend, from_rate};
 use crate::context::Context;
 use crate::error::{ErrorKind, EvalError};
 use crate::normalize::{
     Tok, check_dates_have_years, clean, next_nonspace, normalize, remap_span, tokenize, validate,
 };
 use crate::numread::{Read, read_numbers};
-use crate::rates::Rates;
+use crate::rates::{Rates, rate_pair};
 
 struct Deadline {
     at: Option<Instant>,
@@ -101,6 +101,11 @@ fn evaluate_read(
         return time.map(|t| from_fend(&t, &ctx.options, None));
     }
     let is_name = |w: &str| ctx.vars.contains_key(w);
+    if let Some((from, to)) = rate_pair(&cleaned)
+        && !cleaned.split([' ', '/']).any(is_name)
+    {
+        return rate(from, to, ctx);
+    }
     check_dates_have_years(&cleaned, &is_name).map_err(|mut e| {
         e.span = e
             .span
@@ -114,6 +119,18 @@ fn evaluate_read(
         &is_name,
     );
     run(&text, shown, ctx)
+}
+
+/// What one `from` is in `to`.
+fn rate(from: &str, to: &str, ctx: &Context) -> Result<Answer, EvalError> {
+    let missing = |what: &str| EvalError::new(ErrorKind::NoRates, what, None);
+    let Some(rates) = &ctx.rates else {
+        return Err(missing("No exchange rates yet"));
+    };
+    match (rates.per_eur(from), rates.per_eur(to)) {
+        (Some(f), Some(t)) => Ok(from_rate(t / f, to, rates.date(), &ctx.options)),
+        _ => Err(missing("No exchange rate for that currency")),
+    }
 }
 
 /// Text after a leading `name =` (but not `==`), or the text itself.
