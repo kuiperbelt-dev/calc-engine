@@ -1,6 +1,6 @@
 # calc-engine
 
-The math behind [Cairn](https://github.com/kuiperbelt-dev/cosmic-ext-cairn) and the answers in [Sextant](https://github.com/kuiperbelt-dev/cosmic-ext-sextant), as a Rust library without a user interface. It works out:
+A calculator engine in Rust: units, currencies, notepad sheets, graphs. It is a library without a user interface, the math behind [Cairn](https://github.com/kuiperbelt-dev/cosmic-ext-cairn) and the answers in [Sextant](https://github.com/kuiperbelt-dev/cosmic-ext-sextant). It works out:
 
 - expressions with units, percentages, currencies, dates and times
 - notepad sheets, where each line has a result and can use the lines above it
@@ -10,7 +10,7 @@ The math behind [Cairn](https://github.com/kuiperbelt-dev/cosmic-ext-cairn) and 
 
 [fend-core](https://crates.io/crates/fend-core) does the arithmetic. This crate adds the rest.
 
-[API](docs/API.md) · [What's new](CHANGELOG.md)
+[API](https://github.com/kuiperbelt-dev/calc-engine/blob/main/docs/API.md) · [What's new](https://github.com/kuiperbelt-dev/calc-engine/blob/main/CHANGELOG.md)
 
 ## Use it
 
@@ -18,7 +18,7 @@ It's not on crates.io. Depend on a tagged version:
 
 ```toml
 [dependencies]
-calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.3" }
+calc-engine = { git = "https://github.com/kuiperbelt-dev/calc-engine", tag = "v0.1.5" }
 ```
 
 ```rust
@@ -38,7 +38,7 @@ let second = pad.lines().nth(1).unwrap();
 assert_eq!(second.answer.as_ref().unwrap().text, "14,400");
 ```
 
-Or try it in a terminal, from a checkout. [The options](docs/API.md#command-line) include notepad files and plot points.
+Or try it in a terminal, from a checkout. [The options](https://github.com/kuiperbelt-dev/calc-engine/blob/main/docs/API.md#command-line) include notepad files and plot points.
 
 ```sh
 cargo run --release -p calc-engine-cli -- '5 ft in cm'
@@ -67,6 +67,6 @@ If you like to tinker, it's all here. Take calc-engine apart, build your own ver
 
 ## License
 
-[GPL-3.0-or-later](LICENSE).
+[GPL-3.0-or-later](https://github.com/kuiperbelt-dev/calc-engine/blob/main/LICENSE).
 
 This project was written with substantial help from AI coding tools, and reviewed and tested by a human.
